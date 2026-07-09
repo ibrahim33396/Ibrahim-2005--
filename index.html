@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>عصفور ستيل - إدارة المخازن الاحترافية</title>
+    <script src="app.js" defer></script>
     <style>
         :root {
             --asfour-dark: #1e2229;
@@ -636,7 +637,11 @@
                 </div>
                 <div>
                     <label>العدد</label>
-                    <input type="number" id="resQty" step="0.25" placeholder="القطع" onkeydown="kbNav(event, 'resCustomer')">
+                    <input type="number" id="resQty" step="0.25" placeholder="القطع" onkeydown="kbNav(event, 'resWH')">
+                </div>
+                <div>
+                    <label>المستودع (المخزن)</label>
+                    <select id="resWH" onkeydown="kbNav(event, 'resCustomer')"></select>
                 </div>
                 <div>
                     <label>اسم الزبون</label>
@@ -646,14 +651,14 @@
                     <label>ملاحظات</label>
                     <input type="text" id="resNotes" placeholder="..." onkeydown="kbNav(event, 'btn_SUBMIT_RES')">
                 </div>
-                <button class="btn-primary" id="btn_SUBMIT_RES" onclick="addReservation()" onkeydown="kbNav(event, 'resNameSearch')">🔒 تثبيت الحجز</button>
+                <button class="btn-primary" id="btn_SUBMIT_RES" onclick="addReservation()" onkeydown="kbNav(event, 'resNameSearch')">🔒 تثبيت الحجز (Enter)</button>
             </div>
             <div class="table-container">
                 <table id="resTable">
                     <thead>
                         <tr>
                             <th>الزبون / التاريخ</th>
-                            <th>المادة المحجوزة</th>
+                            <th>المادة (والمستودع)</th>
                             <th>العدد الأساسي</th>
                             <th>إجراءات للمدير</th>
                         </tr>
@@ -776,9 +781,7 @@
 
     </div>
 </div>
-
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-<script src="app.js"></script>
 </body>
 </html>

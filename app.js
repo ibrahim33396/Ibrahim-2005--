@@ -1,3 +1,4 @@
+
 // إعدادات الـ Firebase الخاصة بالمشروع (إبراهيم)
 const firebaseConfig = {
   apiKey: "AIzaSyDlv0ygMBeIVLQo2AzDIrHzGb_AeDDh-q0",
@@ -48,7 +49,6 @@ function isViewer() {
     return users[currentLoggedUser].role === 'viewer';
 }
 
-// هندسة الكيبورد الفائقة لشاشة تسجيل الدخول
 const loginFields = [document.getElementById('adminUser'), document.getElementById('adminPass'), document.getElementById('loginSubmitBtn')];
 loginFields.forEach((field, index) => {
     if(!field) return;
@@ -102,7 +102,6 @@ function login() {
         const setupTab = document.getElementById('setupTabBtn');
         const roleLabel = document.getElementById('roleLabel');
         
-        // تطبيق صلاحية الزائر وتعديل الواجهة
         if (isViewer()) {
             document.body.classList.add('viewer-mode');
             setupTab.style.display = 'none';
@@ -217,7 +216,7 @@ function kbNav(e, nextId) {
         e.preventDefault();
         if (nextId === 'btn_SUBMIT_IN') { addToInvoice('in'); return; }
         if (nextId === 'btn_SUBMIT_OUT') { addToInvoice('out'); return; }
-        if (nextId === 'btn_SUBMIT_RES') { addReservation(); return; } // التأكد من عمل الانتر في الحجوزات
+        if (nextId === 'btn_SUBMIT_RES') { addReservation(); return; }
         
         const nextEl = document.getElementById(nextId);
         if(nextEl) nextEl.focus();
@@ -302,7 +301,7 @@ function switchTab(id, btn) {
     selectedInventoryItem = null;
     selectedLogItem = null; 
     document.getElementById('editResIndex').value = "-1";
-    if(document.getElementById('btn_SUBMIT_RES')) document.getElementById('btn_SUBMIT_RES').innerText = "🔒 تثبيت الحجز";
+    if(document.getElementById('btn_SUBMIT_RES')) document.getElementById('btn_SUBMIT_RES').innerText = "🔒 تثبيت الحجز (Enter)";
     if(document.getElementById('stockSearch')) document.getElementById('stockSearch').value = '';
     if(document.getElementById('invSearch')) document.getElementById('invSearch').value = '';
     if(document.getElementById('logItemSearch')) document.getElementById('logItemSearch').value = '';
@@ -573,7 +572,6 @@ function quickEditItem(itemName) {
     let newWeightInput = prompt(`أدخل الوزن الإجمالي الجديد بالـ (كجم):\nالوزن الحالي هو (${currentWeight} كجم):`, currentWeight);
     if (newWeightInput === null) return; 
 
-    // تحويل القيمة إلى Float لدعم الكسور
     let newQty = parseFloat(newQtyInput);
     let newWeight = parseFloat(newWeightInput);
     if (isNaN(newQty) || isNaN(newWeight)) return alert("🚨 خطأ في إدخال الأرقام.");
@@ -597,7 +595,6 @@ function quickEditItem(itemName) {
 function addToInvoice(type) {
     if(isViewer()) return alert("🚨 عذراً، حسابك للقراءة فقط. لا يمكنك إضافة فواتير.");
     const name = document.getElementById(type+'Name').value;
-    // تم استخدام parseFloat لدعم الكسور (النص والربع)
     const qty = parseFloat(document.getElementById(type+'Qty').value) || 0;
     const wh = document.getElementById(type+'WH').value;
     const weight = parseFloat(document.getElementById(type+'Weight').value) || 0;
@@ -701,14 +698,15 @@ function saveFinalInvoice(type) {
 function addReservation() {
     if(isViewer()) return alert("🚨 عذراً، حسابك للقراءة فقط. لا يمكنك إضافة حجوزات.");
     const name = document.getElementById('resName').value;
-    // تم استخدام parseFloat لدعم الكسور (النص والربع)
     const qty = parseFloat(document.getElementById('resQty').value) || 0;
+    const wh = document.getElementById('resWH').value; 
     const customer = document.getElementById('resCustomer').value.trim();
     const notes = document.getElementById('resNotes').value.trim();
     const editIndex = parseInt(document.getElementById('editResIndex').value);
     const item = db.find(i => i.name === name);
     if(!item || qty <= 0) return alert("اختر مادة صحيحة");
-    let targetWH = whs[0] || "المخزن الرئيسي";
+    
+    let targetWH = wh || whs[0] || "المخزن الرئيسي";
     if (!item.stocks) item.stocks = {};
 
     if(editIndex > -1) {
@@ -732,10 +730,10 @@ function addReservation() {
         item.stocks[targetWH] -= qty;
         reservations[editIndex] = { name, qty, customer, notes, wh: targetWH, date: oldRes.date };
         document.getElementById('editResIndex').value = "-1";
-        document.getElementById('btn_SUBMIT_RES').innerText = "🔒 تثبيت الحجز";
+        document.getElementById('btn_SUBMIT_RES').innerText = "🔒 تثبيت الحجز (Enter)";
     } else {
         let currentStock = item.stocks[targetWH] || 0;
-        if (currentStock < qty) return alert(`🚨 عذراً! الرصيد لا يكفي للحجز.`);
+        if (currentStock < qty) return alert(`🚨 عذراً! الرصيد لا يكفي للحجز في هذا المستودع.`);
         
         item.stocks[targetWH] -= qty;
         const todayDate = new Date().toLocaleDateString('ar-EG');
@@ -766,10 +764,11 @@ function editReservation(idx) {
         document.getElementById('resNameSearch').value = res.name;
         document.getElementById('resName').value = res.name;
         document.getElementById('resQty').value = res.qty;
+        document.getElementById('resWH').value = res.wh || whs[0] || "المخزن الرئيسي";
         document.getElementById('resCustomer').value = res.customer || '';
         document.getElementById('resNotes').value = res.notes || '';
         document.getElementById('editResIndex').value = actualIndex;
-        document.getElementById('btn_SUBMIT_RES').innerText = "📝 حفظ التعديل";
+        document.getElementById('btn_SUBMIT_RES').innerText = "📝 حفظ التعديل (Enter)";
     }
 }
 
@@ -901,6 +900,8 @@ function renderData() {
     const whOptions = whs.map(w => `<option value="${w}">${w}</option>`).join('');
     if(document.getElementById('inWH')) document.getElementById('inWH').innerHTML = whOptions;
     if(document.getElementById('outWH')) document.getElementById('outWH').innerHTML = whOptions;
+    if(document.getElementById('resWH')) document.getElementById('resWH').innerHTML = whOptions;
+
     if(document.getElementById('manageBody')) {
         document.getElementById('manageBody').innerHTML = db.map((i, idx) => `
             <tr>
@@ -968,7 +969,7 @@ function renderData() {
         document.getElementById('resBody').innerHTML = filteredRes.map((r, idx) => `
             <tr>
                 <td><span style="font-weight:bold; color:var(--asfour-yellow);">${r.customer || 'بدون اسم'}</span><br><small style="color:var(--text-muted); font-size:10px;">📅 ${r.date || ''}</small></td>
-                <td><span style="font-weight:600;">${r.name}</span>${r.notes ? `<br><small style="color:var(--orange); font-size:11px;">📝 ${r.notes}</small>` : ''}</td>
+                <td><span style="font-weight:600;">${r.name}</span><br><small style="color:var(--text-muted); font-size:11px;">📍 ${r.wh || 'المخزن الرئيسي'}</small>${r.notes ? `<br><small style="color:var(--orange); font-size:11px;">📝 ${r.notes}</small>` : ''}</td>
                 <td style="font-weight:bold; text-align:center; color:lightgreen;">${r.qty} ق</td>
                 <td>
                     ${isViewer() ? '-' : `
@@ -1041,3 +1042,4 @@ function renderInventory() {
     if(document.getElementById('grandTotalNet')) document.getElementById('grandTotalNet').innerText = currentFilteredNet + " قطعة";
     if(document.getElementById('grandTotalWeight')) document.getElementById('grandTotalWeight').innerText = currentFilteredWeight.toFixed(1) + " كجم";
 }
+ 
