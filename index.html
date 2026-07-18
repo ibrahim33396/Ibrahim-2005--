@@ -307,14 +307,21 @@
             background: var(--success);
         }
 
+        /* تعديل حاوية الجداول لتثبيت الشاشة والتمرير الداخلي للمواد */
         .table-container {
             overflow-x: auto;
+            overflow-y: auto;
+            max-height: 60vh; /* الحد الأقصى لطول الجدول لمنع حركة الصفحة بالكامل */
             margin-top: 15px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background: var(--asfour-panel);
         }
 
         table {
             width: 100%;
-            border-collapse: collapse;
+            border-collapse: separate;
+            border-spacing: 0;
             text-align: right;
             font-size: 13px;
         }
@@ -325,10 +332,18 @@
             white-space: nowrap;
         }
 
+        /* تثبيت العناوين والترويسة في الأعلى مع مراعاة الثيمات */
         th {
-            background: rgba(0, 0, 0, 0.4);
+            position: sticky;
+            top: 0;
+            background: #1e2229;
             color: var(--asfour-accent);
             border-bottom: 2px solid var(--border-color);
+            z-index: 5;
+        }
+
+        [data-theme="light"] th {
+            background: #ebedf2;
         }
 
         tr:hover {
@@ -391,7 +406,6 @@
             margin-bottom: 5px;
         }
 
-        /* تنسيقات لإخفاء أزرار الإجراءات للزوار */
         body.viewer-mode .viewer-hidden {
             display: none !important;
         }

@@ -1,4 +1,3 @@
-
 // إعدادات الـ Firebase الخاصة بالمشروع (إبراهيم)
 const firebaseConfig = {
   apiKey: "AIzaSyDlv0ygMBeIVLQo2AzDIrHzGb_AeDDh-q0",
@@ -546,8 +545,12 @@ function removeWH(whName) {
                 if (item.stocks) delete item.stocks[whName];
                 if (item.weights) delete item.weights[whName];
             });
+            // حذف كافة العمليات والأرشيف المرتبط بهذا المستودع نهائياً
+            logs = logs.filter(l => l.wh !== whName);
+            // حذف كافة المحجوزات المرتبطة بهذا المستودع نهائياً
+            reservations = reservations.filter(r => r.wh !== whName);
             save();
-            alert(`✅ تم حذف المستودع وتصفية البيانات المتعلقة به.`);
+            alert(`✅ تم حذف المستودع وتصفية البيانات والعمليات والأرقام المتعلقة به بالكامل.`);
         }
     }
 }
@@ -576,18 +579,50 @@ function quickEditItem(itemName) {
     let newWeight = parseFloat(newWeightInput);
     if (isNaN(newQty) || isNaN(newWeight)) return alert("🚨 خطأ في إدخال الأرقام.");
 
+    // التحقق من شروط حركة فاتورة الإخراج (تسوية سلبية)
+    let isDecreaseInvoice = false;
+    let diffQty = 0;
+    let diffWeight = 0;
+
+    if (newQty < currentQty) {
+        // إذا كان الرقم المدخل أقل (يعني صار نقص/سحب بالرصيد)
+        isDecreaseInvoice = true;
+        diffQty = currentQty - newQty;
+        diffWeight = currentWeight - newWeight;
+        if (diffWeight < 0) diffWeight = 0;
+    }
+
     item.stocks[targetWH] = newQty;
     item.weights[targetWH] = newWeight;
-    logs.unshift({
-        date: new Date().toLocaleDateString('ar-EG').split('-').reverse().join('/'),
-        type: "تعديل رصيد",
-        name: itemName,
-        qty: newQty,
-        wh: targetWH,
-        weight: newWeight,
-        sender: `المدير (${currentLoggedUser})`,
-        notes: `تصحيح يدوي مباشر للمتاح للبيع`
-    });
+
+    const todayDate = new Date().toLocaleDateString('ar-EG').split('-').reverse().join('/');
+
+    if (isDecreaseInvoice) {
+        // عمل فاتورة إخراج (خارج) وحفظها في الأرشيف
+        logs.unshift({
+            date: todayDate,
+            type: "خارج",
+            name: itemName,
+            qty: diffQty,
+            wh: targetWH,
+            weight: diffWeight,
+            sender: `تعديل رصيد تلقائي (${currentLoggedUser})`,
+            notes: `تسوية عجز (فاتورة إخراج ناتجة عن تعديل مباشر بالرصيد)`
+        });
+    } else {
+        // حفظ حركة تعديل الرصيد كالسابق
+        logs.unshift({
+            date: todayDate,
+            type: "تعديل رصيد",
+            name: itemName,
+            qty: newQty,
+            wh: targetWH,
+            weight: newWeight,
+            sender: `المدير (${currentLoggedUser})`,
+            notes: `تصحيح يدوي مباشر للمتاح للبيع`
+        });
+    }
+
     save();
     alert("✅ تم التعديل والتحديث السحابي فورياً!");
 }
@@ -1042,4 +1077,3 @@ function renderInventory() {
     if(document.getElementById('grandTotalNet')) document.getElementById('grandTotalNet').innerText = currentFilteredNet + " قطعة";
     if(document.getElementById('grandTotalWeight')) document.getElementById('grandTotalWeight').innerText = currentFilteredWeight.toFixed(1) + " كجم";
 }
- 
