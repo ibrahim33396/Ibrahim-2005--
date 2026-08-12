@@ -1,4 +1,5 @@
-// إعدادات الـ Firebase الخاصة بالمشروع (إبراهيم)
+
+// إعدادات الـ Firebase الخاصة بالمشروع
 const firebaseConfig = {
   apiKey: "AIzaSyDlv0ygMBeIVLQo2AzDIrHzGb_AeDDh-q0",
   authDomain: "ibrahim-f988d.firebaseapp.com",
@@ -545,9 +546,7 @@ function removeWH(whName) {
                 if (item.stocks) delete item.stocks[whName];
                 if (item.weights) delete item.weights[whName];
             });
-            // حذف كافة العمليات والأرشيف المرتبط بهذا المستودع نهائياً
             logs = logs.filter(l => l.wh !== whName);
-            // حذف كافة المحجوزات المرتبطة بهذا المستودع نهائياً
             reservations = reservations.filter(r => r.wh !== whName);
             save();
             alert(`✅ تم حذف المستودع وتصفية البيانات والعمليات والأرقام المتعلقة به بالكامل.`);
@@ -569,7 +568,7 @@ function quickEditItem(itemName) {
 
     let currentQty = item.stocks[targetWH] || 0;
     let currentWeight = item.weights[targetWH] || 0;
-    let newQtyInput = prompt(`تعديل رصيد [ ${itemName} ] في [ ${targetWH} ]:\nالكمية الحالية هي (${currentQty} قطعة).\nأدخل الكمية الجديدة:`, currentQty);
+    let newQtyInput = prompt(`تعديل رصيد [ ${itemName} ] في [ ${targetWH} ]:\nالكمية الحالية هي (${currentQty} حزمة).\nأدخل الكمية الجديدة:`, currentQty);
     if (newQtyInput === null) return; 
     
     let newWeightInput = prompt(`أدخل الوزن الإجمالي الجديد بالـ (كجم):\nالوزن الحالي هو (${currentWeight} كجم):`, currentWeight);
@@ -579,17 +578,15 @@ function quickEditItem(itemName) {
     let newWeight = parseFloat(newWeightInput);
     if (isNaN(newQty) || isNaN(newWeight)) return alert("🚨 خطأ في إدخال الأرقام.");
 
-    // التحقق من شروط حركة فاتورة الإخراج (تسوية سلبية)
     let isDecreaseInvoice = false;
     let diffQty = 0;
     let diffWeight = 0;
 
     if (newQty < currentQty) {
-        // إذا كان الرقم المدخل أقل (يعني صار نقص/سحب بالرصيد)
         isDecreaseInvoice = true;
         diffQty = currentQty - newQty;
         diffWeight = currentWeight - newWeight;
-        if (diffWeight < 0) diffWeight = 0;
+        // تمت إزالة التقييد (if diffWeight < 0) لضمان قبول وتمرير فروقات الوزن السالبة
     }
 
     item.stocks[targetWH] = newQty;
@@ -598,7 +595,6 @@ function quickEditItem(itemName) {
     const todayDate = new Date().toLocaleDateString('ar-EG').split('-').reverse().join('/');
 
     if (isDecreaseInvoice) {
-        // عمل فاتورة إخراج (خارج) وحفظها في الأرشيف
         logs.unshift({
             date: todayDate,
             type: "خارج",
@@ -610,7 +606,6 @@ function quickEditItem(itemName) {
             notes: `تسوية عجز (فاتورة إخراج ناتجة عن تعديل مباشر بالرصيد)`
         });
     } else {
-        // حفظ حركة تعديل الرصيد كالسابق
         logs.unshift({
             date: todayDate,
             type: "تعديل رصيد",
@@ -654,7 +649,7 @@ function renderInvoice(type) {
     let tableBody = tempInvoice[type].map((item, idx) => `
         <tr>
             <td>${item.name}</td>
-            <td>${item.qty} ق</td>
+            <td>${item.qty} ح</td>
             <td>${item.wh}</td>
             <td style="font-weight:bold; color:var(--asfour-yellow);">${item.weight.toFixed(2)} كجم</td>
             <td onclick="${isViewer() ? '' : `editInvoiceItem('${type}', ${idx})`}" style="cursor:${isViewer() ? 'default' : 'pointer'}; color:${isViewer() ? 'gray' : 'var(--orange)'}; font-weight:bold;">${isViewer() ? '-' : '📝 تعديل البند'}</td>
@@ -867,7 +862,7 @@ function exportInventoryToExcel() {
     const selectedWHFilter = document.getElementById('stockWHFilter') ? document.getElementById('stockWHFilter').value : 'ALL';
     let filteredStockDb = db.filter(i => !selectedStockItem ? i.name.toLowerCase().includes(stockSearchQuery) : i.name === selectedStockItem);
     if (filteredStockDb.length === 0) return alert("⚠️ لا توجد بيانات جرد.");
-    let csvContent = "\uFEFFالمادة;المستودع;الرصيد المتاح (قطع);الوزن الحالي (كجم)\n";
+    let csvContent = "\uFEFFالمادة;المستودع;الرصيد المتاح (حزم);الوزن الحالي (كجم)\n";
     filteredStockDb.forEach(i => {
         if (selectedWHFilter === 'ALL') {
             whs.forEach(w => {
@@ -889,7 +884,7 @@ function exportAvailableToExcel() {
     const selectedWHFilter = document.getElementById('invWHFilter') ? document.getElementById('invWHFilter').value : 'ALL';
     let filteredInvDb = db.filter(i => !selectedInventoryItem ? i.name.toLowerCase().includes(q) : i.name === selectedInventoryItem);
     if (filteredInvDb.length === 0) return alert("⚠️ لا توجد بيانات متاحة.");
-    let csvContent = "\uFEFFاسم المادة;إجمالي الداخل (قطع);إجمالي الخارج (قطع);الرصيد الكلي (قطع);الصافي للبيع (قطع)\n";
+    let csvContent = "\uFEFFاسم المادة;إجمالي الداخل (حزم);إجمالي الخارج (حزم);الرصيد الكلي (حزم);الصافي للبيع (حزم)\n";
     filteredInvDb.forEach(i => {
         let totalQty = selectedWHFilter === 'ALL' ? Object.values(i.stocks || {}).reduce((a, b) => a + b, 0) : (i.stocks && i.stocks[selectedWHFilter] ? i.stocks[selectedWHFilter] : 0);
         let itemRes = reservations.filter(r => r.name === i.name && (selectedWHFilter === 'ALL' || r.wh === selectedWHFilter)).reduce((sum, curr) => sum + curr.qty, 0);
@@ -986,15 +981,15 @@ function renderData() {
             if(selectedWHFilter === 'ALL') {
                 totalPieces = Object.values(i.stocks || {}).reduce((a, b) => a + b, 0);
                 itemTotalWeight = Object.values(i.weights || {}).reduce((a, b) => a + b, 0);
-                piecesDetail = Object.entries(i.stocks || {}).map(([n, v]) => v !== 0 ? `<div>📍 ${n}: <b>${v} ق</b></div>` : '').join('');
+                piecesDetail = Object.entries(i.stocks || {}).map(([n, v]) => v !== 0 ? `<div>📍 ${n}: <b>${v} ح</b></div>` : '').join('');
                 weightsDetail = Object.entries(i.weights || {}).map(([n, w]) => w !== 0 ? `<div style="color:var(--asfour-yellow);">⚖️ ${n}: <b>${w.toFixed(1)} كج</b></div>` : '').join('');
             } else {
                 totalPieces = i.stocks && i.stocks[selectedWHFilter] ? i.stocks[selectedWHFilter] : 0;
                 itemTotalWeight = i.weights && i.weights[selectedWHFilter] ? i.weights[selectedWHFilter] : 0;
-                if(totalPieces !== 0) piecesDetail = `<div>📍 ${selectedWHFilter}: <b>${totalPieces} ق</b></div>`;
+                if(totalPieces !== 0) piecesDetail = `<div>📍 ${selectedWHFilter}: <b>${totalPieces} ح</b></div>`;
                 if(itemTotalWeight !== 0) weightsDetail = `<div style="color:var(--asfour-yellow);">⚖️ ${selectedWHFilter}: <b>${itemTotalWeight.toFixed(1)} كج</b></div>`;
             }
-            return `<tr><td style="font-weight:bold; color:#3498db;">${i.name}</td><td>${piecesDetail || '-'}</td><td>${weightsDetail || '-'}</td><td><b>${totalPieces} ق</b><br><small style="color:var(--asfour-yellow);">${itemTotalWeight.toFixed(1)} كج</small></td></tr>`;
+            return `<tr><td style="font-weight:bold; color:#3498db;">${i.name}</td><td>${piecesDetail || '-'}</td><td>${weightsDetail || '-'}</td><td><b>${totalPieces} ح</b><br><small style="color:var(--asfour-yellow);">${itemTotalWeight.toFixed(1)} كج</small></td></tr>`;
         }).join('');
     }
 
@@ -1005,7 +1000,7 @@ function renderData() {
             <tr>
                 <td><span style="font-weight:bold; color:var(--asfour-yellow);">${r.customer || 'بدون اسم'}</span><br><small style="color:var(--text-muted); font-size:10px;">📅 ${r.date || ''}</small></td>
                 <td><span style="font-weight:600;">${r.name}</span><br><small style="color:var(--text-muted); font-size:11px;">📍 ${r.wh || 'المخزن الرئيسي'}</small>${r.notes ? `<br><small style="color:var(--orange); font-size:11px;">📝 ${r.notes}</small>` : ''}</td>
-                <td style="font-weight:bold; text-align:center; color:lightgreen;">${r.qty} ق</td>
+                <td style="font-weight:bold; text-align:center; color:lightgreen;">${r.qty} ح</td>
                 <td>
                     ${isViewer() ? '-' : `
                     <span onclick="editReservation(${idx})" style="cursor:pointer; color:var(--asfour-yellow); font-weight:bold; margin-left:12px;">📝 تعديل</span>
@@ -1063,17 +1058,17 @@ function renderInventory() {
             return `
                 <tr>
                     <td style="font-weight:bold; color:#3498db;">${i.name}</td>
-                    <td style="color: lightgreen;">📥 ${totalInFromLogs} ق</td>
-                    <td style="color: coral;">📤 ${totalOutFromLogs} ق</td>
-                    <td>${totalQty + itemRes} ق</td>
-                    <td style="font-weight:bold; color:lightgreen">${totalQty} ق</td>
+                    <td style="color: lightgreen;">📥 ${totalInFromLogs} ح</td>
+                    <td style="color: coral;">📤 ${totalOutFromLogs} ح</td>
+                    <td>${totalQty + itemRes} ح</td>
+                    <td style="font-weight:bold; color:lightgreen">${totalQty} ح</td>
                     <td>${isViewer() ? '-' : `<span onclick="quickEditItem('${i.name}')" style="cursor:pointer; color:var(--orange); font-weight:bold;">📝 تصحيح رصيد مباشر</span>`}</td>
                 </tr>`;
         }).join('');
     }
     
-    if(document.getElementById('grandTotalQty')) document.getElementById('grandTotalQty').innerText = currentFilteredQty + " قطعة";
-    if(document.getElementById('grandTotalRes')) document.getElementById('grandTotalRes').innerText = currentFilteredRes + " قطعة";
-    if(document.getElementById('grandTotalNet')) document.getElementById('grandTotalNet').innerText = currentFilteredNet + " قطعة";
+    if(document.getElementById('grandTotalQty')) document.getElementById('grandTotalQty').innerText = currentFilteredQty + " حزمة";
+    if(document.getElementById('grandTotalRes')) document.getElementById('grandTotalRes').innerText = currentFilteredRes + " حزمة";
+    if(document.getElementById('grandTotalNet')) document.getElementById('grandTotalNet').innerText = currentFilteredNet + " حزمة";
     if(document.getElementById('grandTotalWeight')) document.getElementById('grandTotalWeight').innerText = currentFilteredWeight.toFixed(1) + " كجم";
 }
