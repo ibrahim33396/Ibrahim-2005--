@@ -1,4 +1,3 @@
-
 // إعدادات الـ Firebase الخاصة بالمشروع
 const firebaseConfig = {
   apiKey: "AIzaSyDlv0ygMBeIVLQo2AzDIrHzGb_AeDDh-q0",
@@ -445,6 +444,25 @@ function addNewItem() {
     save();
 }
 
+function editItemName(oldName) {
+    if(!isAdmin()) return alert("🚨 عذراً، صلاحية التعديل محصورة بالمدير.");
+    const newName = prompt(`تعديل اسم المادة الحالي [ ${oldName} ] إلى:`, oldName);
+    if (!newName || newName.trim() === "" || newName === oldName) return;
+    if (db.find(i => i.name === newName.trim())) return alert("🚨 هذا الاسم موجود بالفعل في قائمة المواد.");
+
+    const item = db.find(i => i.name === oldName);
+    if (item) {
+        item.name = newName.trim();
+        // تحديث الاسم في جميع السجلات السابقة لضمان التوافقية
+        logs.forEach(l => { if (l.name === oldName) l.name = newName.trim(); });
+        reservations.forEach(r => { if (r.name === oldName) r.name = newName.trim(); });
+        
+        save();
+        alert("✅ تم تعديل اسم المادة بنجاح وتحديث كافة الارتباطات الخاصة بها!");
+        renderData();
+    }
+}
+
 function addNewWH() {
     if(!isAdmin()) return alert("🚨 هذا الإجراء متاح فقط لمدير النظام.");
     const val = document.getElementById('newWHName').value.trim();
@@ -586,7 +604,6 @@ function quickEditItem(itemName) {
         isDecreaseInvoice = true;
         diffQty = currentQty - newQty;
         diffWeight = currentWeight - newWeight;
-        // تمت إزالة التقييد (if diffWeight < 0) لضمان قبول وتمرير فروقات الوزن السالبة
     }
 
     item.stocks[targetWH] = newQty;
@@ -936,6 +953,7 @@ function renderData() {
         document.getElementById('manageBody').innerHTML = db.map((i, idx) => `
             <tr>
                 <td style="font-weight:bold;">${i.name}</td>
+                <td><span onclick="editItemName('${i.name}')" style="cursor:pointer; color:var(--orange); font-weight:bold;">📝 تعديل</span></td>
                 <td><span onclick="if(isAdmin()){ if(confirm('حذف الصنف نهائياً؟')){db.splice(${idx},1);save();} } else { alert('🚨 للمدير فقط'); }" style="cursor:pointer; color:var(--danger); font-weight:bold;">🗑️ حذف</span></td>
             </tr>
         `).join('');
