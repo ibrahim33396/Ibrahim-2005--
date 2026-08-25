@@ -1,3 +1,4 @@
+
 // إعدادات الـ Firebase الخاصة بالمشروع
 const firebaseConfig = {
   apiKey: "AIzaSyDlv0ygMBeIVLQo2AzDIrHzGb_AeDDh-q0",
@@ -874,41 +875,70 @@ function deleteLogItem(idx) {
     }
 }
 
+/* =========================================================
+   تعديل دالة: تصدير الجرد الكلي (إضافة الداخل والخارج)
+   ========================================================= */
 function exportInventoryToExcel() {
     const stockSearchQuery = document.getElementById('stockSearch') ? document.getElementById('stockSearch').value.toLowerCase() : '';
     const selectedWHFilter = document.getElementById('stockWHFilter') ? document.getElementById('stockWHFilter').value : 'ALL';
     let filteredStockDb = db.filter(i => !selectedStockItem ? i.name.toLowerCase().includes(stockSearchQuery) : i.name === selectedStockItem);
+    
     if (filteredStockDb.length === 0) return alert("⚠️ لا توجد بيانات جرد.");
-    let csvContent = "\uFEFFالمادة;المستودع;الرصيد المتاح (حزم);الوزن الحالي (كجم)\n";
+    
+    // تعديل الترويسة لتشمل المعلومات المطلوبة
+    let csvContent = "\uFEFFالمادة;المستودع;إجمالي الداخل (حزم);إجمالي الخارج (حزم);الرصيد المتاح (حزم);الوزن الحالي (كجم)\n";
+    
     filteredStockDb.forEach(i => {
         if (selectedWHFilter === 'ALL') {
             whs.forEach(w => {
                 let q = i.stocks && i.stocks[w] ? i.stocks[w] : 0;
                 let wt = i.weights && i.weights[w] ? i.weights[w] : 0;
-                if (q !== 0 || wt !== 0) csvContent += `"${i.name}";"${w}";${q};${wt.toFixed(2)}\n`;
+                
+                // حساب إجمالي الداخل والخارج من السجل (logs) لهذا المستودع تحديداً
+                let totalIn = logs.filter(l => l.name === i.name && l.type === 'داخل' && l.wh === w).reduce((sum, curr) => sum + curr.qty, 0);
+                let totalOut = logs.filter(l => l.name === i.name && l.type === 'خارج' && l.wh === w).reduce((sum, curr) => sum + curr.qty, 0);
+
+                // إدراج المادة في التصدير إذا كان لها أي حركة أو رصيد
+                if (q !== 0 || wt !== 0 || totalIn !== 0 || totalOut !== 0) {
+                    csvContent += `"${i.name}";"${w}";${totalIn};${totalOut};${q};${wt.toFixed(2)}\n`;
+                }
             });
         } else {
             let q = i.stocks && i.stocks[selectedWHFilter] ? i.stocks[selectedWHFilter] : 0;
             let wt = i.weights && i.weights[selectedWHFilter] ? i.weights[selectedWHFilter] : 0;
-            if (q !== 0 || wt !== 0) csvContent += `"${i.name}";"${selectedWHFilter}";${q};${wt.toFixed(2)}\n`;
+            
+            // حساب إجمالي الداخل والخارج للمستودع المفلتر
+            let totalIn = logs.filter(l => l.name === i.name && l.type === 'داخل' && l.wh === selectedWHFilter).reduce((sum, curr) => sum + curr.qty, 0);
+            let totalOut = logs.filter(l => l.name === i.name && l.type === 'خارج' && l.wh === selectedWHFilter).reduce((sum, curr) => sum + curr.qty, 0);
+
+            if (q !== 0 || wt !== 0 || totalIn !== 0 || totalOut !== 0) {
+                csvContent += `"${i.name}";"${selectedWHFilter}";${totalIn};${totalOut};${q};${wt.toFixed(2)}\n`;
+            }
         }
     });
     downloadCSV(csvContent, "كشف_الجرد_العام");
 }
 
+/* =========================================================
+   تعديل دالة: تصدير المتاح للبيع (إخفاء المواد الصفرية)
+   ========================================================= */
 function exportAvailableToExcel() {
     const q = document.getElementById('invSearch') ? document.getElementById('invSearch').value.toLowerCase() : '';
     const selectedWHFilter = document.getElementById('invWHFilter') ? document.getElementById('invWHFilter').value : 'ALL';
     let filteredInvDb = db.filter(i => !selectedInventoryItem ? i.name.toLowerCase().includes(q) : i.name === selectedInventoryItem);
+    
     if (filteredInvDb.length === 0) return alert("⚠️ لا توجد بيانات متاحة.");
-    let csvContent = "\uFEFFاسم المادة;إجمالي الداخل (حزم);إجمالي الخارج (حزم);الرصيد الكلي (حزم);الصافي للبيع (حزم)\n";
+    
+    let csvContent = "\uFEFFاسم المادة;العدد المتبقي (حزم);الوزن المتبقي (كجم)\n";
+    
     filteredInvDb.forEach(i => {
         let totalQty = selectedWHFilter === 'ALL' ? Object.values(i.stocks || {}).reduce((a, b) => a + b, 0) : (i.stocks && i.stocks[selectedWHFilter] ? i.stocks[selectedWHFilter] : 0);
-        let itemRes = reservations.filter(r => r.name === i.name && (selectedWHFilter === 'ALL' || r.wh === selectedWHFilter)).reduce((sum, curr) => sum + curr.qty, 0);
-        let totalInFromLogs = logs.filter(l => l.name === i.name && l.type === 'داخل' && (selectedWHFilter === 'ALL' || l.wh === selectedWHFilter)).reduce((sum, curr) => sum + curr.qty, 0);
-        let totalOutFromLogs = logs.filter(l => l.name === i.name && l.type === 'خارج' && (selectedWHFilter === 'ALL' || l.wh === selectedWHFilter)).reduce((sum, curr) => sum + curr.qty, 0);
-
-        csvContent += `"${i.name}";${totalInFromLogs};${totalOutFromLogs};${totalQty + itemRes};${totalQty}\n`;
+        let totalWeight = selectedWHFilter === 'ALL' ? Object.values(i.weights || {}).reduce((a, b) => a + b, 0) : (i.weights && i.weights[selectedWHFilter] ? i.weights[selectedWHFilter] : 0);
+        
+        // التعديل هنا: إضافة الشرط بحيث لا تظهر المواد التي عددها صفر
+        if (totalQty > 0) {
+            csvContent += `"${i.name}";${totalQty};${totalWeight.toFixed(2)}\n`;
+        }
     });
     downloadCSV(csvContent, "تقرير_المتاح_للبيع");
 }
@@ -992,9 +1022,14 @@ function renderData() {
     const stockSearchQuery = document.getElementById('stockSearch') ? document.getElementById('stockSearch').value.toLowerCase() : '';
     const selectedWHFilter = document.getElementById('stockWHFilter') ? document.getElementById('stockWHFilter').value : 'ALL';
     let filteredStockDb = db.filter(i => !selectedStockItem ? i.name.toLowerCase().includes(stockSearchQuery) : i.name === selectedStockItem);
+    
     if(document.getElementById('stockBody')) {
         document.getElementById('stockBody').innerHTML = filteredStockDb.map(i => {
             let totalPieces = 0, itemTotalWeight = 0, piecesDetail = '', weightsDetail = '';
+            
+            // حساب إجمالي الداخل والخارج المضافة
+            let totalIn = logs.filter(l => l.name === i.name && l.type === 'داخل' && (selectedWHFilter === 'ALL' || l.wh === selectedWHFilter)).reduce((sum, curr) => sum + curr.qty, 0);
+            let totalOut = logs.filter(l => l.name === i.name && l.type === 'خارج' && (selectedWHFilter === 'ALL' || l.wh === selectedWHFilter)).reduce((sum, curr) => sum + curr.qty, 0);
 
             if(selectedWHFilter === 'ALL') {
                 totalPieces = Object.values(i.stocks || {}).reduce((a, b) => a + b, 0);
@@ -1007,7 +1042,14 @@ function renderData() {
                 if(totalPieces !== 0) piecesDetail = `<div>📍 ${selectedWHFilter}: <b>${totalPieces} ح</b></div>`;
                 if(itemTotalWeight !== 0) weightsDetail = `<div style="color:var(--asfour-yellow);">⚖️ ${selectedWHFilter}: <b>${itemTotalWeight.toFixed(1)} كج</b></div>`;
             }
-            return `<tr><td style="font-weight:bold; color:#3498db;">${i.name}</td><td>${piecesDetail || '-'}</td><td>${weightsDetail || '-'}</td><td><b>${totalPieces} ح</b><br><small style="color:var(--asfour-yellow);">${itemTotalWeight.toFixed(1)} كج</small></td></tr>`;
+            return `<tr>
+                <td style="font-weight:bold; color:#3498db;">${i.name}</td>
+                <td style="color: lightgreen;">📥 ${totalIn} ح</td>
+                <td style="color: coral;">📤 ${totalOut} ح</td>
+                <td>${piecesDetail || '-'}</td>
+                <td>${weightsDetail || '-'}</td>
+                <td><b>${totalPieces} ح</b><br><small style="color:var(--asfour-yellow);">${itemTotalWeight.toFixed(1)} كج</small></td>
+            </tr>`;
         }).join('');
     }
 
