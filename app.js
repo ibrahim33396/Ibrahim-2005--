@@ -1,4 +1,3 @@
-
 // إعدادات الـ Firebase الخاصة بالمشروع
 const firebaseConfig = {
   apiKey: "AIzaSyDlv0ygMBeIVLQo2AzDIrHzGb_AeDDh-q0",
@@ -209,6 +208,28 @@ function setDefaultDates() {
     const today = new Date().toISOString().split('T')[0];
     if(document.getElementById('inDate')) document.getElementById('inDate').value = today;
     if(document.getElementById('outDate')) document.getElementById('outDate').value = today;
+}
+
+// دالة جديدة: التحقق من عدم التكرار والانتقال السلس بـ Enter
+function checkInvoiceUniqueness(e, type, nextId) {
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        let invInput = document.getElementById(type + 'InvoiceNum');
+        let invNum = invInput.value.trim();
+
+        if (invNum !== "") {
+            let isDuplicate = logs.some(l => l.invoiceNum === invNum);
+            if (isDuplicate) {
+                alert("🚨 خطأ: رقم الفاتورة مستخدم وموجود مسبقاً في الأرشيف! يرجى إدخال رقم جديد.");
+                invInput.value = ""; // تفريغ الحقل
+                invInput.focus(); // إبقاء المؤشر في الحقل لتصحيحه
+                return;
+            }
+        }
+        // إذا سليم، ننتقل للحقل التالي
+        const nextEl = document.getElementById(nextId);
+        if (nextEl) nextEl.focus();
+    }
 }
 
 function kbNav(e, nextId) { 
@@ -454,7 +475,6 @@ function editItemName(oldName) {
     const item = db.find(i => i.name === oldName);
     if (item) {
         item.name = newName.trim();
-        // تحديث الاسم في جميع السجلات السابقة لضمان التوافقية
         logs.forEach(l => { if (l.name === oldName) l.name = newName.trim(); });
         reservations.forEach(r => { if (r.name === oldName) r.name = newName.trim(); });
         
@@ -640,8 +660,19 @@ function quickEditItem(itemName) {
     alert("✅ تم التعديل والتحديث السحابي فورياً!");
 }
 
+// تعديل الدالة لضمان منع التكرار في حال الضغط على زر الإضافة (بدل الـ Enter)
 function addToInvoice(type) {
     if(isViewer()) return alert("🚨 عذراً، حسابك للقراءة فقط. لا يمكنك إضافة فواتير.");
+    
+    const invoiceNum = document.getElementById(type+'InvoiceNum').value.trim(); 
+    
+    if (invoiceNum !== "") {
+        if (logs.some(l => l.invoiceNum === invoiceNum)) {
+            document.getElementById(type+'InvoiceNum').focus();
+            return alert("🚨 خطأ: رقم الفاتورة مكرر وموجود مسبقاً في الأرشيف!");
+        }
+    }
+
     const name = document.getElementById(type+'Name').value;
     const qty = parseFloat(document.getElementById(type+'Qty').value) || 0;
     const wh = document.getElementById(type+'WH').value;
@@ -652,9 +683,10 @@ function addToInvoice(type) {
     let rawDate = document.getElementById(type+'Date').value;
     if(!rawDate) rawDate = new Date().toISOString().split('T')[0];
     const formattedDate = rawDate.split('-').reverse().join('/');
+    
     if(!name || qty <= 0) return alert("اختر مادة وكمية صحيحة");
     
-    tempInvoice[type].push({ name, qty, wh, weight, sender, notes, date: formattedDate });
+    tempInvoice[type].push({ name, qty, wh, weight, sender, notes, invoiceNum, date: formattedDate });
     ['NameSearch', 'Name', 'Qty', 'Weight', 'Notes'].forEach(f => document.getElementById(type+f).value = '');
     renderInvoice(type);
     
@@ -693,6 +725,7 @@ function editInvoiceItem(type, idx) {
     document.getElementById(type+'Weight').value = item.weight;
     document.getElementById(type+'Sender').value = item.sender;
     document.getElementById(type+'Notes').value = item.notes;
+    document.getElementById(type+'InvoiceNum').value = item.invoiceNum || ''; 
     
     if(item.date) {
         const parts = item.date.split('/');
@@ -740,6 +773,7 @@ function saveFinalInvoice(type) {
     renderInvoice(type);
     save();
     setDefaultDates();
+    document.getElementById(type+'InvoiceNum').value = ''; 
     alert("تم ترحيل الفاتورة بنجاح!");
 }
 
@@ -861,7 +895,6 @@ function deleteLogItem(idx) {
             if(whF !== 'ALL' && l.wh !== whF) return false;
             if(selectedLogItem && l.name !== selectedLogItem) return false; 
             if(senderF && !l.sender.toLowerCase().includes(senderF)) return false;
-            
             return true;
         });
 
@@ -873,101 +906,6 @@ function deleteLogItem(idx) {
             alert("تم مسح الحركة سحابياً.");
         }
     }
-}
-
-/* =========================================================
-   تعديل دالة: تصدير الجرد الكلي (إضافة الداخل والخارج)
-   ========================================================= */
-function exportInventoryToExcel() {
-    const stockSearchQuery = document.getElementById('stockSearch') ? document.getElementById('stockSearch').value.toLowerCase() : '';
-    const selectedWHFilter = document.getElementById('stockWHFilter') ? document.getElementById('stockWHFilter').value : 'ALL';
-    let filteredStockDb = db.filter(i => !selectedStockItem ? i.name.toLowerCase().includes(stockSearchQuery) : i.name === selectedStockItem);
-    
-    if (filteredStockDb.length === 0) return alert("⚠️ لا توجد بيانات جرد.");
-    
-    // تعديل الترويسة لتشمل المعلومات المطلوبة
-    let csvContent = "\uFEFFالمادة;المستودع;إجمالي الداخل (حزم);إجمالي الخارج (حزم);الرصيد المتاح (حزم);الوزن الحالي (كجم)\n";
-    
-    filteredStockDb.forEach(i => {
-        if (selectedWHFilter === 'ALL') {
-            whs.forEach(w => {
-                let q = i.stocks && i.stocks[w] ? i.stocks[w] : 0;
-                let wt = i.weights && i.weights[w] ? i.weights[w] : 0;
-                
-                // حساب إجمالي الداخل والخارج من السجل (logs) لهذا المستودع تحديداً
-                let totalIn = logs.filter(l => l.name === i.name && l.type === 'داخل' && l.wh === w).reduce((sum, curr) => sum + curr.qty, 0);
-                let totalOut = logs.filter(l => l.name === i.name && l.type === 'خارج' && l.wh === w).reduce((sum, curr) => sum + curr.qty, 0);
-
-                // إدراج المادة في التصدير إذا كان لها أي حركة أو رصيد
-                if (q !== 0 || wt !== 0 || totalIn !== 0 || totalOut !== 0) {
-                    csvContent += `"${i.name}";"${w}";${totalIn};${totalOut};${q};${wt.toFixed(2)}\n`;
-                }
-            });
-        } else {
-            let q = i.stocks && i.stocks[selectedWHFilter] ? i.stocks[selectedWHFilter] : 0;
-            let wt = i.weights && i.weights[selectedWHFilter] ? i.weights[selectedWHFilter] : 0;
-            
-            // حساب إجمالي الداخل والخارج للمستودع المفلتر
-            let totalIn = logs.filter(l => l.name === i.name && l.type === 'داخل' && l.wh === selectedWHFilter).reduce((sum, curr) => sum + curr.qty, 0);
-            let totalOut = logs.filter(l => l.name === i.name && l.type === 'خارج' && l.wh === selectedWHFilter).reduce((sum, curr) => sum + curr.qty, 0);
-
-            if (q !== 0 || wt !== 0 || totalIn !== 0 || totalOut !== 0) {
-                csvContent += `"${i.name}";"${selectedWHFilter}";${totalIn};${totalOut};${q};${wt.toFixed(2)}\n`;
-            }
-        }
-    });
-    downloadCSV(csvContent, "كشف_الجرد_العام");
-}
-
-/* =========================================================
-   تعديل دالة: تصدير المتاح للبيع (إخفاء المواد الصفرية)
-   ========================================================= */
-function exportAvailableToExcel() {
-    const q = document.getElementById('invSearch') ? document.getElementById('invSearch').value.toLowerCase() : '';
-    const selectedWHFilter = document.getElementById('invWHFilter') ? document.getElementById('invWHFilter').value : 'ALL';
-    let filteredInvDb = db.filter(i => !selectedInventoryItem ? i.name.toLowerCase().includes(q) : i.name === selectedInventoryItem);
-    
-    if (filteredInvDb.length === 0) return alert("⚠️ لا توجد بيانات متاحة.");
-    
-    let csvContent = "\uFEFFاسم المادة;العدد المتبقي (حزم);الوزن المتبقي (كجم)\n";
-    
-    filteredInvDb.forEach(i => {
-        let totalQty = selectedWHFilter === 'ALL' ? Object.values(i.stocks || {}).reduce((a, b) => a + b, 0) : (i.stocks && i.stocks[selectedWHFilter] ? i.stocks[selectedWHFilter] : 0);
-        let totalWeight = selectedWHFilter === 'ALL' ? Object.values(i.weights || {}).reduce((a, b) => a + b, 0) : (i.weights && i.weights[selectedWHFilter] ? i.weights[selectedWHFilter] : 0);
-        
-        // التعديل هنا: إضافة الشرط بحيث لا تظهر المواد التي عددها صفر
-        if (totalQty > 0) {
-            csvContent += `"${i.name}";${totalQty};${totalWeight.toFixed(2)}\n`;
-        }
-    });
-    downloadCSV(csvContent, "تقرير_المتاح_للبيع");
-}
-
-function exportToExcel() {
-    const typeF = document.getElementById('filterLogType').value;
-    const whF = document.getElementById('filterLogWH').value;
-    const senderF = document.getElementById('filterLogSender').value.toLowerCase();
-    let logsToExport = logs.filter(l => {
-        if(typeF !== 'ALL' && l.type !== typeF) return false;
-        if(whF !== 'ALL' && l.wh !== whF) return false;
-        if(selectedLogItem && l.name !== selectedLogItem) return false; 
-        if(senderF && !l.sender.toLowerCase().includes(senderF)) return false;
-        return true;
-    });
-    let csv = "\uFEFFالتاريخ;النوع;المادة;العدد;المستودع;الوزن;الجهة/الزبون;ملاحظات\n";
-    logsToExport.forEach(l => { csv += `${l.date};${l.type};${l.name};${l.qty};${l.wh};${l.weight};${l.sender};${(l.notes||"")}\n`; });
-    downloadCSV(csv, "أرشيف_الحركات_المفلترة");
-}
-
-function downloadCSV(content, fileName) {
-    const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement("a");
-    const today = new Date().toLocaleDateString('ar-EG').replace(/\//g, '-');
-    link.href = URL.createObjectURL(blob);
-    link.download = `${fileName}_${today}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
 }
 
 function renderData() {
@@ -1027,7 +965,6 @@ function renderData() {
         document.getElementById('stockBody').innerHTML = filteredStockDb.map(i => {
             let totalPieces = 0, itemTotalWeight = 0, piecesDetail = '', weightsDetail = '';
             
-            // حساب إجمالي الداخل والخارج المضافة
             let totalIn = logs.filter(l => l.name === i.name && l.type === 'داخل' && (selectedWHFilter === 'ALL' || l.wh === selectedWHFilter)).reduce((sum, curr) => sum + curr.qty, 0);
             let totalOut = logs.filter(l => l.name === i.name && l.type === 'خارج' && (selectedWHFilter === 'ALL' || l.wh === selectedWHFilter)).reduce((sum, curr) => sum + curr.qty, 0);
 
@@ -1081,10 +1018,12 @@ function renderData() {
         if (senderFilterValue && !l.sender.toLowerCase().includes(senderFilterValue)) return false;
         return true;
     });
+    
     if(document.getElementById('logsBody')) {
         document.getElementById('logsBody').innerHTML = filteredLogs.map((l, idx) => `
             <tr>
                 <td>${l.date}</td>
+                <td style="font-weight:bold; color:var(--asfour-accent);">${l.invoiceNum || '-'}</td>
                 <td style="color:${l.type==='داخل'?'lightgreen':(l.type==='خارج'?'coral':'#3498db')}">${l.type}</td>
                 <td>${l.name}</td>
                 <td>${l.qty}</td>
@@ -1131,4 +1070,237 @@ function renderInventory() {
     if(document.getElementById('grandTotalRes')) document.getElementById('grandTotalRes').innerText = currentFilteredRes + " حزمة";
     if(document.getElementById('grandTotalNet')) document.getElementById('grandTotalNet').innerText = currentFilteredNet + " حزمة";
     if(document.getElementById('grandTotalWeight')) document.getElementById('grandTotalWeight').innerText = currentFilteredWeight.toFixed(1) + " كجم";
+}
+
+function printInvoice() {
+    const invNum = document.getElementById('printInvoiceInput').value.trim();
+    if (!invNum) return alert("الرجاء إدخال رقم الفاتورة أولاً للطباعة.");
+
+    const invoiceItems = logs.filter(l => l.invoiceNum === invNum);
+    if (invoiceItems.length === 0) return alert("⚠️ لم يتم العثور على أي فاتورة بهذا الرقم في الأرشيف.");
+
+    const type = invoiceItems[0].type;
+    const date = invoiceItems[0].date;
+    const sender = invoiceItems[0].sender;
+    let totalWeight = invoiceItems.reduce((sum, item) => sum + item.weight, 0);
+    let totalQty = invoiceItems.reduce((sum, item) => sum + Number(item.qty), 0);
+
+    let printContent = `
+        <html lang="ar" dir="rtl">
+        <head>
+            <title>طباعة فاتورة رقم - ${invNum}</title>
+            <style>
+                body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; padding: 20px; color: #000; background: #fff;}
+                .header { text-align: center; border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 20px; }
+                .header h1 { margin: 0; color: #2c3e50; }
+                .info { display: flex; justify-content: space-between; margin-bottom: 20px; font-weight: bold; font-size: 16px;}
+                table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+                th, td { border: 1px solid #333; padding: 10px; text-align: center; font-size: 14px;}
+                th { background-color: #f2f2f2; color: #333; }
+                .totals { margin-top: 20px; padding: 15px; border: 1px solid #333; background-color: #f9f9f9; display: inline-block; width: 100%; box-sizing: border-box;}
+                .totals div { font-weight: bold; font-size: 16px; margin-bottom: 8px;}
+                @media print {
+                    button { display: none; }
+                }
+            </style>
+        </head>
+        <body>
+            <div class="header">
+                <h1>عصفور ستيل</h1>
+                <h2>فاتورة ${type}</h2>
+            </div>
+            <div class="info">
+                <div>رقم الفاتورة: <span style="color: #c0392b;">${invNum}</span></div>
+                <div>التاريخ: ${date}</div>
+                <div>الجهة / الزبون: ${sender || '-'}</div>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>المادة</th>
+                        <th>المستودع</th>
+                        <th>العدد (حزم)</th>
+                        <th>الوزن (كجم)</th>
+                        <th>ملاحظات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${invoiceItems.map(item => `
+                        <tr>
+                            <td>${item.name}</td>
+                            <td>${item.wh}</td>
+                            <td>${item.qty}</td>
+                            <td>${item.weight.toFixed(2)}</td>
+                            <td>${item.notes || '-'}</td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+            <div class="totals">
+                <div>إجمالي عدد الحزم: ${totalQty} حزمة</div>
+                <div>الوزن الكلي الإجمالي: ${totalWeight.toFixed(2)} كجم</div>
+            </div>
+            <div style="text-align: center; margin-top: 30px;">
+                <button onclick="window.print()" style="padding: 10px 20px; font-size: 16px; cursor: pointer; background: #e67e22; border: none; color: #fff; font-weight: bold; border-radius: 5px;">🖨️ طباعة الآن</button>
+            </div>
+        </body>
+        </html>
+    `;
+
+    let printWindow = window.open('', '_blank', 'width=800,height=600');
+    printWindow.document.write(printContent);
+    printWindow.document.close();
+}
+
+function exportToBeautifulExcel(title, headers, data, filename) {
+    if(typeof XLSX === 'undefined') {
+        alert("⚠️ مكتبة التصدير غير محملة. يرجى التحقق من اتصال الإنترنت.");
+        return;
+    }
+
+    const titleStyle = {
+        font: { bold: true, color: { rgb: "F1C40F" }, sz: 16 },
+        fill: { fgColor: { rgb: "1E2229" } },
+        alignment: { horizontal: "center", vertical: "center" }
+    };
+
+    const headerStyle = {
+        font: { bold: true, color: { rgb: "FFFFFF" }, sz: 12 },
+        fill: { fgColor: { rgb: "E67E22" } },
+        alignment: { horizontal: "center", vertical: "center" },
+        border: { 
+            top: { style: "thin", color: { rgb: "555555" } }, 
+            bottom: { style: "thin", color: { rgb: "555555" } }, 
+            left: { style: "thin", color: { rgb: "555555" } }, 
+            right: { style: "thin", color: { rgb: "555555" } } 
+        }
+    };
+
+    const cellStyle = {
+        font: { sz: 11, color: { rgb: "000000" } },
+        alignment: { horizontal: "center", vertical: "center" },
+        border: { 
+            top: { style: "thin", color: { rgb: "CCCCCC" } }, 
+            bottom: { style: "thin", color: { rgb: "CCCCCC" } }, 
+            left: { style: "thin", color: { rgb: "CCCCCC" } }, 
+            right: { style: "thin", color: { rgb: "CCCCCC" } } 
+        }
+    };
+
+    const titleRow = [{ v: title, t: "s", s: titleStyle }];
+    for(let i = 1; i < headers.length; i++) {
+        titleRow.push({ v: "", s: titleStyle }); 
+    }
+
+    const headerRow = headers.map(h => ({ v: h, t: "s", s: headerStyle }));
+
+    const dataRows = data.map(row => {
+        return row.map(cell => {
+            let isNum = typeof cell === 'number';
+            return { v: cell, t: isNum ? "n" : "s", s: cellStyle };
+        });
+    });
+
+    const allRows = [titleRow, headerRow, ...dataRows];
+    const ws = XLSX.utils.aoa_to_sheet(allRows);
+
+    ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headers.length - 1 } }];
+    ws["!cols"] = headers.map(() => ({ wch: 22 })); 
+    ws["!views"] = [{ rightToLeft: true }]; 
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "التقرير");
+
+    const today = new Date().toLocaleDateString('ar-EG').replace(/\//g, '-');
+    XLSX.writeFile(wb, `${filename}_${today}.xlsx`);
+}
+
+function exportInventoryToExcel() {
+    const stockSearchQuery = document.getElementById('stockSearch') ? document.getElementById('stockSearch').value.toLowerCase() : '';
+    const selectedWHFilter = document.getElementById('stockWHFilter') ? document.getElementById('stockWHFilter').value : 'ALL';
+    let filteredStockDb = db.filter(i => !selectedStockItem ? i.name.toLowerCase().includes(stockSearchQuery) : i.name === selectedStockItem);
+    
+    if (filteredStockDb.length === 0) return alert("⚠️ لا توجد بيانات جرد.");
+    
+    const title = "كشف الجرد العام - عصفور ستيل";
+    const headers = ["المادة", "المستودع", "إجمالي الداخل (حزم)", "إجمالي الخارج (حزم)", "الرصيد المتاح (حزم)", "الوزن الحالي (كجم)"];
+    let data = [];
+    
+    filteredStockDb.forEach(i => {
+        let whList = selectedWHFilter === 'ALL' ? whs : [selectedWHFilter];
+        whList.forEach(w => {
+            let q = i.stocks && i.stocks[w] ? i.stocks[w] : 0;
+            let wt = i.weights && i.weights[w] ? i.weights[w] : 0;
+            
+            let totalIn = logs.filter(l => l.name === i.name && l.type === 'داخل' && l.wh === w).reduce((sum, curr) => sum + curr.qty, 0);
+            let totalOut = logs.filter(l => l.name === i.name && l.type === 'خارج' && l.wh === w).reduce((sum, curr) => sum + curr.qty, 0);
+
+            if (q !== 0 || wt !== 0 || totalIn !== 0 || totalOut !== 0) {
+                data.push([i.name, w, totalIn, totalOut, q, parseFloat(wt.toFixed(2))]);
+            }
+        });
+    });
+    
+    if(data.length === 0) return alert("⚠️ لا توجد حركة على هذه المواد.");
+    exportToBeautifulExcel(title, headers, data, "كشف_الجرد_العام");
+}
+
+function exportAvailableToExcel() {
+    const q = document.getElementById('invSearch') ? document.getElementById('invSearch').value.toLowerCase() : '';
+    const selectedWHFilter = document.getElementById('invWHFilter') ? document.getElementById('invWHFilter').value : 'ALL';
+    let filteredInvDb = db.filter(i => !selectedInventoryItem ? i.name.toLowerCase().includes(q) : i.name === selectedInventoryItem);
+    
+    if (filteredInvDb.length === 0) return alert("⚠️ لا توجد بيانات متاحة.");
+    
+    const title = "تقرير الصافي المتاح للبيع - عصفور ستيل";
+    const headers = ["اسم المادة", "العدد المتبقي (حزم)", "الوزن المتبقي (كجم)"];
+    let data = [];
+
+    filteredInvDb.forEach(i => {
+        let totalQty = selectedWHFilter === 'ALL' ? Object.values(i.stocks || {}).reduce((a, b) => a + b, 0) : (i.stocks && i.stocks[selectedWHFilter] ? i.stocks[selectedWHFilter] : 0);
+        let totalWeight = selectedWHFilter === 'ALL' ? Object.values(i.weights || {}).reduce((a, b) => a + b, 0) : (i.weights && i.weights[selectedWHFilter] ? i.weights[selectedWHFilter] : 0);
+        
+        if (totalQty > 0) {
+            data.push([i.name, totalQty, parseFloat(totalWeight.toFixed(2))]);
+        }
+    });
+
+    if(data.length === 0) return alert("⚠️ لا توجد كميات متاحة.");
+    exportToBeautifulExcel(title, headers, data, "تقرير_المتاح_للبيع");
+}
+
+function exportToExcel() {
+    const typeF = document.getElementById('filterLogType').value;
+    const whF = document.getElementById('filterLogWH').value;
+    const senderF = document.getElementById('filterLogSender').value.toLowerCase();
+    
+    let logsToExport = logs.filter(l => {
+        if(typeF !== 'ALL' && l.type !== typeF) return false;
+        if(whF !== 'ALL' && l.wh !== whF) return false;
+        if(selectedLogItem && l.name !== selectedLogItem) return false; 
+        if(senderF && !l.sender.toLowerCase().includes(senderF)) return false;
+        return true;
+    });
+
+    if(logsToExport.length === 0) return alert("⚠️ لا توجد حركات مطابقة للفلاتر.");
+
+    const title = "أرشيف الحركات العامة والفواتير - عصفور ستيل";
+    const headers = ["التاريخ", "رقم الفاتورة", "النوع", "المادة", "العدد", "المستودع", "الوزن", "الجهة/الزبون", "ملاحظات"];
+    let data = [];
+
+    logsToExport.forEach(l => {
+        data.push([
+            l.date,
+            l.invoiceNum || "-",
+            l.type,
+            l.name,
+            l.qty,
+            l.wh,
+            parseFloat(l.weight.toFixed(2)),
+            l.sender || "-",
+            l.notes || "-"
+        ]);
+    });
+
+    exportToBeautifulExcel(title, headers, data, "أرشيف_الحركات");
 }
