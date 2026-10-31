@@ -210,7 +210,6 @@ function setDefaultDates() {
     if(document.getElementById('outDate')) document.getElementById('outDate').value = today;
 }
 
-// دالة جديدة: التحقق من عدم التكرار والانتقال السلس بـ Enter
 function checkInvoiceUniqueness(e, type, nextId) {
     if (e.key === 'Enter') {
         e.preventDefault();
@@ -221,12 +220,11 @@ function checkInvoiceUniqueness(e, type, nextId) {
             let isDuplicate = logs.some(l => l.invoiceNum === invNum);
             if (isDuplicate) {
                 alert("🚨 خطأ: رقم الفاتورة مستخدم وموجود مسبقاً في الأرشيف! يرجى إدخال رقم جديد.");
-                invInput.value = ""; // تفريغ الحقل
-                invInput.focus(); // إبقاء المؤشر في الحقل لتصحيحه
+                invInput.value = ""; 
+                invInput.focus(); 
                 return;
             }
         }
-        // إذا سليم، ننتقل للحقل التالي
         const nextEl = document.getElementById(nextId);
         if (nextEl) nextEl.focus();
     }
@@ -660,7 +658,6 @@ function quickEditItem(itemName) {
     alert("✅ تم التعديل والتحديث السحابي فورياً!");
 }
 
-// تعديل الدالة لضمان منع التكرار في حال الضغط على زر الإضافة (بدل الـ Enter)
 function addToInvoice(type) {
     if(isViewer()) return alert("🚨 عذراً، حسابك للقراءة فقط. لا يمكنك إضافة فواتير.");
     
@@ -1215,7 +1212,50 @@ function exportToBeautifulExcel(title, headers, data, filename) {
     XLSX.writeFile(wb, `${filename}_${today}.xlsx`);
 }
 
-function exportInventoryToExcel() {
+// === دالة جديدة للعرض والمعاينة للطباعة ===
+function previewData(title, headers, data) {
+    let printContent = `
+        <html lang="ar" dir="rtl">
+        <head>
+            <title>${title}</title>
+            <style>
+                body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; padding: 20px; color: #000; background: #fff;}
+                .header { text-align: center; border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 20px; }
+                .header h1 { margin: 0; color: #2c3e50; }
+                table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+                th, td { border: 1px solid #333; padding: 8px; text-align: center; font-size: 14px;}
+                th { background-color: #f2f2f2; color: #333; }
+                @media print { button { display: none; } }
+            </style>
+        </head>
+        <body>
+            <div class="header">
+                <h1>${title}</h1>
+                <p>تاريخ التقرير: ${new Date().toLocaleDateString('ar-EG')}</p>
+            </div>
+            <table>
+                <thead>
+                    <tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr>
+                </thead>
+                <tbody>
+                    ${data.map(row => `<tr>${row.map(cell => `<td>${cell !== undefined && cell !== null ? cell : '-'}</td>`).join('')}</tr>`).join('')}
+                </tbody>
+            </table>
+            <div style="text-align: center; margin-top: 30px;">
+                <button onclick="window.print()" style="padding: 10px 20px; font-size: 16px; cursor: pointer; background: #e67e22; border: none; color: #fff; font-weight: bold; border-radius: 5px;">🖨️ طباعة الآن</button>
+            </div>
+        </body>
+        </html>
+    `;
+
+    let printWindow = window.open('', '_blank', 'width=900,height=700');
+    printWindow.document.write(printContent);
+    printWindow.document.close();
+}
+
+// === دوال التصدير المحدثة للتعامل مع العرض والتنزيل ===
+
+function handleInventoryExport(action) {
     const stockSearchQuery = document.getElementById('stockSearch') ? document.getElementById('stockSearch').value.toLowerCase() : '';
     const selectedWHFilter = document.getElementById('stockWHFilter') ? document.getElementById('stockWHFilter').value : 'ALL';
     let filteredStockDb = db.filter(i => !selectedStockItem ? i.name.toLowerCase().includes(stockSearchQuery) : i.name === selectedStockItem);
@@ -1242,10 +1282,15 @@ function exportInventoryToExcel() {
     });
     
     if(data.length === 0) return alert("⚠️ لا توجد حركة على هذه المواد.");
-    exportToBeautifulExcel(title, headers, data, "كشف_الجرد_العام");
+    
+    if (action === 'preview') {
+        previewData(title, headers, data);
+    } else {
+        exportToBeautifulExcel(title, headers, data, "كشف_الجرد_العام");
+    }
 }
 
-function exportAvailableToExcel() {
+function handleAvailableExport(action) {
     const q = document.getElementById('invSearch') ? document.getElementById('invSearch').value.toLowerCase() : '';
     const selectedWHFilter = document.getElementById('invWHFilter') ? document.getElementById('invWHFilter').value : 'ALL';
     let filteredInvDb = db.filter(i => !selectedInventoryItem ? i.name.toLowerCase().includes(q) : i.name === selectedInventoryItem);
@@ -1266,10 +1311,15 @@ function exportAvailableToExcel() {
     });
 
     if(data.length === 0) return alert("⚠️ لا توجد كميات متاحة.");
-    exportToBeautifulExcel(title, headers, data, "تقرير_المتاح_للبيع");
+    
+    if (action === 'preview') {
+        previewData(title, headers, data);
+    } else {
+        exportToBeautifulExcel(title, headers, data, "تقرير_المتاح_للبيع");
+    }
 }
 
-function exportToExcel() {
+function handleLogsExport(action) {
     const typeF = document.getElementById('filterLogType').value;
     const whF = document.getElementById('filterLogWH').value;
     const senderF = document.getElementById('filterLogSender').value.toLowerCase();
@@ -1302,5 +1352,9 @@ function exportToExcel() {
         ]);
     });
 
-    exportToBeautifulExcel(title, headers, data, "أرشيف_الحركات");
+    if (action === 'preview') {
+        previewData(title, headers, data);
+    } else {
+        exportToBeautifulExcel(title, headers, data, "أرشيف_الحركات");
+    }
 }

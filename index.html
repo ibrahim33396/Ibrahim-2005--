@@ -476,7 +476,10 @@
                         </select>
                     </div>
                 </div>
-                <button class="btn-primary" onclick="exportInventoryToExcel()" style="width: auto; padding: 8px 12px; font-size: 12px;">📊 تصدير Excel</button>
+                <div style="display: flex; gap: 5px;">
+                    <button class="btn-primary" onclick="handleInventoryExport('preview')" style="width: auto; padding: 8px 12px; font-size: 12px; background: rgba(46, 204, 113, 0.5); border-color: var(--success);">👁️ عرض ومعاينة</button>
+                    <button class="btn-primary" onclick="handleInventoryExport('download')" style="width: auto; padding: 8px 12px; font-size: 12px;">📥 تنزيل Excel</button>
+                </div>
             </div>
             <div class="table-container">
                 <table id="stockTable">
@@ -526,7 +529,10 @@
                         </select>
                     </div>
                 </div>
-                <button class="btn-primary" onclick="exportAvailableToExcel()" style="width: auto; padding: 8px 12px; font-size: 12px;">📥 تصدير المتاح (Excel)</button>
+                <div style="display: flex; gap: 5px;">
+                    <button class="btn-primary" onclick="handleAvailableExport('preview')" style="width: auto; padding: 8px 12px; font-size: 12px; background: rgba(46, 204, 113, 0.5); border-color: var(--success);">👁️ عرض المتاح</button>
+                    <button class="btn-primary" onclick="handleAvailableExport('download')" style="width: auto; padding: 8px 12px; font-size: 12px;">📥 تنزيل Excel</button>
+                </div>
             </div>
             <div class="table-container">
                 <table id="invTable">
@@ -697,7 +703,10 @@
         <div id="logs-view" class="tab-content">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
                 <h2 style="font-size: 16px;">📜 الأرشيف العام والفلاتر المتقدمة</h2>
-                <button class="btn-primary" onclick="exportToExcel()" style="width: auto; padding: 6px 14px; font-size: 12px;">📥 تصدير كشف Excel</button>
+                <div style="display: flex; gap: 5px;">
+                    <button class="btn-primary" onclick="handleLogsExport('preview')" style="width: auto; padding: 6px 14px; font-size: 12px; background: rgba(46, 204, 113, 0.5); border-color: var(--success);">👁️ معاينة الكشف</button>
+                    <button class="btn-primary" onclick="handleLogsExport('download')" style="width: auto; padding: 6px 14px; font-size: 12px;">📥 تنزيل كشف Excel</button>
+                </div>
             </div>
 
             <div style="background: var(--input-bg); padding: 12px; border-radius: 6px; margin-bottom: 15px; border: 1px solid var(--border-color); display: flex; gap: 10px; align-items: end; flex-wrap: wrap;">
