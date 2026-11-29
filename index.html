@@ -8,7 +8,6 @@
     <!-- مكتبة xlsx-js-style لتصدير ملفات إكسل بتنسيق احترافي وملون -->
     <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
     
-    <script src="app.js" defer></script>
     <style>
         :root {
             --asfour-dark: #1e2229;
@@ -68,7 +67,7 @@
             align-items: center;
             padding-bottom: 12px;
             border-bottom: 3px solid var(--asfour-yellow);
-            margin-bottom: 15px;
+            margin-bottom: 10px;
             gap: 10px;
             background: rgba(0, 0, 0, 0.5);
             padding: 10px;
@@ -101,7 +100,7 @@
         #login-screen {
             max-width: 380px;
             margin: 90px auto;
-            background: rgba(25px, 28px, 34px, 0.55);
+            background: rgba(25, 28, 34, 0.55);
             backdrop-filter: blur(20px);
             -webkit-backdrop-filter: blur(20px);
             padding: 30px 25px;
@@ -160,7 +159,7 @@
         .tabs {
             display: flex;
             gap: 8px;
-            margin-bottom: 15px;
+            margin-bottom: 12px;
             overflow-x: auto;
             padding-bottom: 8px;
             scrollbar-width: thin;
@@ -243,9 +242,19 @@
             outline: none;
         }
 
+        select option {
+            background: #1e2229;
+            color: #f5f6fa;
+        }
+
+        [data-theme="light"] select option {
+            background: #ffffff;
+            color: #2c3e50;
+        }
+
         input:focus, select:focus {
             border-color: var(--asfour-accent);
-            box-shadow: 0 0 5px rgba(241, 196, 15, 0.4);
+            box-shadow: 0 0 8px rgba(241, 196, 15, 0.55);
         }
 
         [data-theme="dark"] input[type="date"] {
@@ -297,6 +306,7 @@
         button.btn-primary:focus, button.btn-primary:hover {
             background: var(--asfour-yellow);
             outline: none;
+            box-shadow: 0 0 8px rgba(230, 126, 34, 0.6);
         }
 
         button.btn-action {
@@ -307,7 +317,7 @@
             cursor: pointer;
         }
         
-        button.btn-action:hover {
+        button.btn-action:hover, button.btn-action:focus {
             background: var(--success);
         }
 
@@ -381,6 +391,46 @@
             font-weight: bold;
         }
 
+        .groups-summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .group-card {
+            background: var(--input-bg);
+            padding: 10px 12px;
+            border-radius: 6px;
+            border-right: 4px solid var(--asfour-yellow);
+            cursor: pointer;
+            transition: transform 0.15s, border-color 0.15s, background-color 0.15s;
+        }
+
+        .group-card:hover, .group-card.active-group {
+            border-right-color: var(--success);
+            background: rgba(230, 126, 34, 0.22);
+            transform: translateY(-2px);
+        }
+
+        .group-card h4 {
+            font-size: 13px;
+            color: var(--asfour-accent);
+            margin-bottom: 4px;
+        }
+
+        .group-card .group-weight {
+            font-size: 16px;
+            font-weight: bold;
+            color: var(--text-main);
+        }
+
+        .group-card .group-qty {
+            font-size: 12px;
+            color: var(--success);
+            margin-top: 2px;
+        }
+
         .error-msg {
             color: var(--danger);
             margin-top: 10px;
@@ -414,6 +464,9 @@
         body.viewer-mode .viewer-disabled {
             opacity: 0.5;
             pointer-events: none;
+        }
+        body:not(.admin-mode) .admin-only {
+            display: none !important;
         }
 
         @media (max-width: 600px) {
@@ -454,23 +507,31 @@
         </header>
 
         <div class="tabs" id="mainTabsList">
-            <button class="tab-btn active" data-tab="stock-view" onclick="switchTab('stock-view', this)">📊 الجرد الكلي</button>
-            <button class="tab-btn" data-tab="inv-view" onclick="switchTab('inv-view', this)">🏪 المتاح للبيع</button>
-            <button class="tab-btn" data-tab="in-view" onclick="switchTab('in-view', this)">📥 فاتورة داخل</button>
-            <button class="tab-btn" data-tab="out-view" onclick="switchTab('out-view', this)">📤 فاتورة خارج</button>
-            <button class="tab-btn" data-tab="res-view" onclick="switchTab('res-view', this)">🔒 المحجوزات</button>
-            <button class="tab-btn" data-tab="logs-view" onclick="switchTab('logs-view', this)">📜 الأرشيف العام</button>
-            <button class="tab-btn" id="setupTabBtn" data-tab="setup-view" onclick="switchTab('setup-view', this)" style="display: none;">⚙️ الإعدادات</button>
+            <button class="tab-btn active" data-tab="stock-view" onclick="switchTab('stock-view', this)">📊 [1] الجرد الكلي</button>
+            <button class="tab-btn" data-tab="inv-view" onclick="switchTab('inv-view', this)">🏪 [2] المتاح للبيع</button>
+            <button class="tab-btn" data-tab="in-view" onclick="switchTab('in-view', this)">📥 [3] فاتورة داخل</button>
+            <button class="tab-btn" data-tab="out-view" onclick="switchTab('out-view', this)">📤 [4] فاتورة خارج</button>
+            <button class="tab-btn" data-tab="res-view" onclick="switchTab('res-view', this)">🔒 [5] المحجوزات</button>
+            <button class="tab-btn" data-tab="logs-view" onclick="switchTab('logs-view', this)">📜 [6] الأرشيف العام</button>
+            <button class="tab-btn" id="setupTabBtn" data-tab="setup-view" onclick="switchTab('setup-view', this)" style="display: none;">⚙️ [7] الإعدادات</button>
         </div>
 
         <div id="stock-view" class="tab-content" style="display: block;">
+            <div style="margin-bottom: 8px; font-size: 13px; color: var(--asfour-accent); font-weight: bold;">📦 أوزان المجموعات الموحدة (اضغط على المجموعة للتصفية):</div>
+            <div id="stockGroupsSummary" class="groups-summary-grid"></div>
+
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap;">
-                <div style="display: flex; gap: 10px; flex: 1; max-width: 550px;">
-                    <div class="searchable-select-container" style="max-width: 250px;">
+                <div style="display: flex; gap: 10px; flex: 1; max-width: 780px; flex-wrap: wrap;">
+                    <div class="searchable-select-container" style="flex: 1; min-width: 180px;">
                         <input type="text" id="stockSearch" placeholder="🔍 اكتب اسم الصنف للبحث..." oninput="filterGlobalSearch('stock')" onfocus="showGlobalSearchDropdown('stock')" onkeydown="handleDropdownNavigation(event, 'stock')" autocomplete="off">
                         <div id="stockDropdown" class="custom-dropdown-list"></div>
                     </div>
-                    <div style="max-width: 250px; width: 100%;">
+                    <div style="flex: 1; min-width: 160px;">
+                        <select id="stockGroupFilter" onchange="renderData()" onkeydown="kbNav(event, 'stockWHFilter')" style="border-color: var(--asfour-accent);">
+                            <option value="ALL">📂 كل المجموعات</option>
+                        </select>
+                    </div>
+                    <div style="flex: 1; min-width: 160px;">
                         <select id="stockWHFilter" onchange="renderData()" onkeydown="kbNav(event, 'stockSearch')" style="border-color: var(--asfour-yellow);">
                             <option value="ALL">🌍 كل المستودعات</option>
                         </select>
@@ -486,6 +547,7 @@
                     <thead>
                         <tr>
                             <th>المادة</th>
+                            <th>المجموعة</th>
                             <th>إجمالي الداخل</th>
                             <th>إجمالي الخارج</th>
                             <th>الحزم بمستودعك</th>
@@ -501,11 +563,11 @@
         <div id="inv-view" class="tab-content">
             <div class="stats-grid">
                 <div class="stat-card">
-                    <h3>رصيد الصنف الحالي</h3>
+                    <h3>رصيد الصنف / المجموعة الحالي</h3>
                     <p id="grandTotalQty" style="color: var(--asfour-accent);">0 حزمة</p>
                 </div>
                 <div class="stat-card res">
-                    <h3>المحجوز من الصنف</h3>
+                    <h3>المحجوز</h3>
                     <p id="grandTotalRes" style="color: var(--orange);">0 حزمة</p>
                 </div>
                 <div class="stat-card" style="border-right-color: var(--success);">
@@ -513,17 +575,22 @@
                     <p id="grandTotalNet" style="color: var(--success);">0 حزمة</p>
                 </div>
                 <div class="stat-card" style="border-right-color: #3498db;">
-                    <h3>الوزن الحالي للصنف</h3>
+                    <h3>الوزن الحالي الموحّد</h3>
                     <p id="grandTotalWeight" style="color: #3498db;">0 كجم</p>
                 </div>
             </div>
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap;">
-                <div style="display: flex; gap: 10px; flex: 1; max-width: 550px;">
-                    <div class="searchable-select-container" style="max-width: 250px;">
+                <div style="display: flex; gap: 10px; flex: 1; max-width: 780px; flex-wrap: wrap;">
+                    <div class="searchable-select-container" style="flex: 1; min-width: 180px;">
                         <input type="text" id="invSearch" placeholder="🔍 اكتب صنفاً واختاره لفلترة المتاح..." oninput="filterGlobalSearch('inv')" onfocus="showGlobalSearchDropdown('inv')" onkeydown="handleDropdownNavigation(event, 'inv')" autocomplete="off">
                         <div id="invDropdown" class="custom-dropdown-list"></div>
                      </div>
-                    <div style="max-width: 250px; width: 100%;">
+                    <div style="flex: 1; min-width: 160px;">
+                        <select id="invGroupFilter" onchange="renderData()" onkeydown="kbNav(event, 'invWHFilter')" style="border-color: var(--asfour-accent); width: 100%;">
+                            <option value="ALL">📂 كل المجموعات</option>
+                        </select>
+                    </div>
+                    <div style="flex: 1; min-width: 160px;">
                         <select id="invWHFilter" onchange="renderData()" onkeydown="kbNav(event, 'invSearch')" style="border-color: var(--asfour-yellow); width: 100%;">
                             <option value="ALL">🌍 كل المستودعات</option>
                         </select>
@@ -539,6 +606,7 @@
                     <thead>
                         <tr>
                             <th>اسم المادة</th>
+                            <th>المجموعة</th>
                             <th>إجمالي الداخل</th>
                             <th>إجمالي الخارج</th>
                             <th>الرصيد الكلي</th>
@@ -555,7 +623,7 @@
             <h2 style="color: var(--success); margin-bottom: 10px; font-size: 16px;">📥 فاتورة داخل (توريد)</h2>
             <div class="form-group viewer-hidden">
                 <div>
-                    <label>رقم الفاتورة</label>
+                    <label>رقم الفاتورة (تلقائي وقابل للتعديل)</label>
                     <input type="text" id="inInvoiceNum" placeholder="رقم الفاتورة" onkeydown="checkInvoiceUniqueness(event, 'in', 'inDate')">
                 </div>
                 <div>
@@ -588,7 +656,7 @@
                     <label>ملاحظات</label>
                     <input type="text" id="inNotes" placeholder="..." onkeydown="kbNav(event, 'btn_SUBMIT_IN')">
                 </div>
-                <button class="btn-primary" id="btn_SUBMIT_IN" onclick="addToInvoice('in')" onkeydown="kbNav(event, 'inInvoiceNum')">➕ إضافة (Enter)</button>
+                <button class="btn-primary" id="btn_SUBMIT_IN" onclick="addToInvoice('in')" onkeydown="kbNav(event, 'inNameSearch')">➕ إضافة (Enter)</button>
             </div>
             <div class="table-container">
                 <table id="inInvoiceTable">
@@ -598,15 +666,15 @@
                     <tbody></tbody>
                 </table>
             </div>
-             <button class="btn-action viewer-hidden" style="margin-top: 15px;" onclick="saveFinalInvoice('in')">💾 ترحيل وحفظ الفاتورة سحابياً</button>
+             <button class="btn-action viewer-hidden" style="margin-top: 15px;" onclick="saveFinalInvoice('in')">💾 ترحيل وحفظ الفاتورة سحابياً (Ctrl + Enter)</button>
         </div>
 
         <div id="out-view" class="tab-content">
             <h2 style="color: var(--orange); margin-bottom: 10px; font-size: 16px;">📤 فاتورة خارج (بيع)</h2>
             <div class="form-group viewer-hidden">
                 <div>
-                    <label>رقم الفاتورة</label>
-                    <input type="text" id="outInvoiceNum" placeholder="رقم الفاتورة" onkeydown="checkInvoiceUniqueness(event, 'out', 'outDate')">
+                    <label style="color: var(--asfour-accent); font-weight: bold;">رقم الفاتورة (إجباري *)</label>
+                    <input type="text" id="outInvoiceNum" placeholder="رقم الفاتورة (إجباري)" onkeydown="checkInvoiceUniqueness(event, 'out', 'outDate')" required>
                 </div>
                 <div>
                     <label>التاريخ</label>
@@ -638,7 +706,7 @@
                     <label>ملاحظات</label>
                     <input type="text" id="outNotes" placeholder="..." onkeydown="kbNav(event, 'btn_SUBMIT_OUT')">
                 </div>
-                <button class="btn-primary" id="btn_SUBMIT_OUT" onclick="addToInvoice('out')" onkeydown="kbNav(event, 'outInvoiceNum')">➕ إضافة (Enter)</button>
+                <button class="btn-primary" id="btn_SUBMIT_OUT" onclick="addToInvoice('out')" onkeydown="kbNav(event, 'outNameSearch')">➕ إضافة (Enter)</button>
             </div>
             <div class="table-container">
                 <table id="outInvoiceTable">
@@ -648,18 +716,21 @@
                     <tbody></tbody>
                 </table>
             </div>
-            <button class="btn-action viewer-hidden" style="margin-top: 15px; background: rgba(230, 126, 34, 0.5); border-color: var(--orange);" onclick="saveFinalInvoice('out')">📤 ترحيل وخصم الفاتورة سحابياً</button>
+            <button class="btn-action viewer-hidden" style="margin-top: 15px; background: rgba(230, 126, 34, 0.5); border-color: var(--orange);" onclick="saveFinalInvoice('out')">📤 ترحيل وخصم الفاتورة سحابياً (Ctrl + Enter)</button>
         </div>
 
         <div id="res-view" class="tab-content">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
-                <h2 style="color: var(--orange); font-size: 16px;">🔒 إدارة المحجوزات</h2>
+                <div>
+                    <h2 style="color: var(--orange); font-size: 16px;">🔒 إدارة المحجوزات</h2>
+                    <span class="admin-only-badge" style="margin-top: 4px;">إضافة وتعديل الحجز صلاحية للمدير فقط</span>
+                </div>
                 <div class="searchable-select-container" style="max-width: 260px;">
                     <input type="text" id="resSearchQuery" placeholder="🔍 ابحث باسم الزبون أو الصنف المحجوز..." oninput="filterGlobalSearch('res')" onfocus="showGlobalSearchDropdown('res')" onkeydown="handleDropdownNavigation(event, 'resGlobal')" autocomplete="off">
                     <div id="resSearchDropdown" class="custom-dropdown-list"></div>
                 </div>
             </div>
-            <div class="form-group viewer-hidden">
+            <div class="form-group viewer-hidden admin-only">
                 <input type="hidden" id="editResIndex" value="-1">
                 <div class="searchable-select-container">
                     <label>المادة (اكتب للبحث واضغط Enter)</label>
@@ -711,8 +782,8 @@
 
             <div style="background: var(--input-bg); padding: 12px; border-radius: 6px; margin-bottom: 15px; border: 1px solid var(--border-color); display: flex; gap: 10px; align-items: end; flex-wrap: wrap;">
                 <div style="flex: 1; max-width: 300px;">
-                    <label style="color: var(--asfour-yellow); font-weight: bold; margin-bottom: 6px; display: block; font-size: 13px;">🖨️ طباعة فاتورة برقمها</label>
-                    <input type="text" id="printInvoiceInput" placeholder="أدخل رقم الفاتورة هنا للطباعة...">
+                    <label style="color: var(--asfour-yellow); font-weight: bold; margin-bottom: 6px; display: block; font-size: 13px;">🖨️ طباعة فاتورة برقمها (اضغط Enter)</label>
+                    <input type="text" id="printInvoiceInput" placeholder="أدخل رقم الفاتورة واضغط Enter للطباعة..." onkeydown="if(event.key==='Enter'){ event.preventDefault(); printInvoice(); }">
                 </div>
                 <button class="btn-primary" onclick="printInvoice()" style="width: auto; padding: 10px 20px;">طباعة الفاتورة</button>
             </div>
@@ -720,7 +791,7 @@
             <div class="excel-filter-grid">
                 <div>
                     <label>تصفية بحسب النوع</label>
-                    <select id="filterLogType" onchange="renderData()">
+                    <select id="filterLogType" onchange="renderData()" onkeydown="kbNav(event, 'filterLogWH')">
                         <option value="ALL">🔽 الكل (داخل / خارج / تصحيح)</option>
                         <option value="داخل">📥 داخل </option>
                         <option value="خارج">📤 خارج  </option>
@@ -729,7 +800,7 @@
                 </div>
                 <div>
                     <label>تصفية بالمستودع</label>
-                    <select id="filterLogWH" onchange="renderData()">
+                    <select id="filterLogWH" onchange="renderData()" onkeydown="kbNav(event, 'logItemSearch')">
                         <option value="ALL">🔽 كل المستودعات</option>
                     </select>
                 </div>
@@ -766,34 +837,58 @@
 
         <div id="setup-view" class="tab-content">
             <span class="admin-only-badge">🔒 لوحة تحكم الإدارة العليا فقط</span>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 20px;">
                 <div>
-                    <h3 style="color: var(--asfour-yellow); margin-bottom: 10px; font-size: 14px;">🖼️ شعار المنشأة (Logo)</h3>
+                    <h3 style="color: var(--asfour-yellow); margin-bottom: 10px; font-size: 14px;">🏭 إضافة مادة جديدة (المادة ثم المجموعة)</h3>
+                    <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px;">
+                        <div>
+                            <label>1. اسم المادة (Enter للانتقال للمجموعة)</label>
+                            <input type="text" id="newProdItem" placeholder="مثال: تربيع ٤٠×٤٠" onkeydown="kbNav(event, 'newProdGroup')">
+                        </div>
+                        <div>
+                            <label>2. اختر المجموعة (Enter للحفظ مباشرة)</label>
+                            <div style="display: flex; gap: 6px;">
+                                <select id="newProdGroup" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addNewItem(); }" style="flex: 1; border-color: var(--asfour-accent);">
+                                    <option value="">-- تحديد تلقائي --</option>
+                                </select>
+                                <button class="btn-primary" type="button" onclick="quickAddGroup()" title="إضافة مجموعة جديدة" style="width: auto; padding: 0 12px; background: rgba(46, 204, 113, 0.5); border-color: var(--success);">➕</button>
+                                <button class="btn-primary" type="button" onclick="addNewItem()" style="width: auto; padding: 0 15px;">حفظ</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="table-container" style="max-height: 220px; overflow-y: auto;">
+                        <table>
+                            <thead><tr><th>المادة</th><th>المجموعة</th><th>تعديل</th><th>حذف</th></tr></thead>
+                            <tbody id="manageBody"></tbody>
+                        </table>
+                    </div>
+
+                    <h3 style="color: var(--asfour-yellow); margin-top: 20px; margin-bottom: 10px; font-size: 14px;">🖼️ شعار المنشأة (Logo)</h3>
                     <div style="background: var(--input-bg); padding: 12px; border-radius: 6px; border: 1px solid var(--border-color); text-align: center;">
                         <input type="file" id="logoInput" accept="image/*" style="margin-bottom: 10px;" onchange="uploadLogoToServer()">
                         <p style="font-size: 11px; color: var(--text-muted);">ارفع صورة الشعار الرسمية لعرضها في أعلى المنظومة فوراً.</p>
                     </div>
-                    
-                    <h3 style="color: var(--asfour-yellow); margin-top: 20px; margin-bottom: 10px; font-size: 14px;">🏭 إضافة مادة جديدة</h3>
-                    <div style="display: flex; gap: 8px; margin-bottom: 10px;">
-                        <input type="text" id="newProdItem" placeholder="مثال: حديد 12 ملم" onkeydown="if(event.key==='Enter') addNewItem()">
-                        <button class="btn-primary" onclick="addNewItem()" style="width: auto; padding: 0 15px;">حفظ</button>
-                    </div>
-                    <div class="table-container" style="max-height: 200px; overflow-y: auto;">
-                        <table>
-                            <thead><tr><th>المواد المعرّفة</th><th>تعديل</th><th>حذف البند</th></tr></thead>
-                            <tbody id="manageBody"></tbody>
-                        </table>
-                    </div>
                 </div>
 
                 <div>
+                    <h3 style="color: var(--asfour-yellow); margin-bottom: 10px; font-size: 14px;">📂 إدارة المجموعات</h3>
+                    <div style="display: flex; gap: 8px; margin-bottom: 15px;">
+                        <input type="text" id="newGroupName" placeholder="اسم المجموعة الجديدة (مثال: تربيع)" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addNewGroup(); }">
+                        <button class="btn-primary" onclick="addNewGroup()" style="width: auto; padding: 0 15px;">إضافة</button>
+                    </div>
+                    <div class="table-container" style="max-height: 180px; overflow-y: auto; margin-bottom: 20px;">
+                        <table>
+                            <thead><tr><th>المجموعة</th><th>إجراءات</th></tr></thead>
+                            <tbody id="manageGroupsBody"></tbody>
+                        </table>
+                    </div>
+
                     <h3 style="color: var(--asfour-yellow); margin-bottom: 10px; font-size: 14px;">📍 إدارة الهناجر / المستودعات</h3>
                     <div style="display: flex; gap: 8px; margin-bottom: 15px;">
-                        <input type="text" id="newWHName" placeholder="اسم المستودع" onkeydown="if(event.key==='Enter') addNewWH()">
+                        <input type="text" id="newWHName" placeholder="اسم المستودع" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addNewWH(); }">
                         <button class="btn-primary" onclick="addNewWH()" style="width: auto; padding: 0 15px;">حفظ</button>
                     </div>
-                    <div class="table-container">
+                    <div class="table-container" style="max-height: 180px; overflow-y: auto;">
                         <table>
                             <thead><tr><th>المستودع</th><th>إجراءات</th></tr></thead>
                             <tbody id="manageWHBody"></tbody>
@@ -804,14 +899,14 @@
                 <div>
                     <h3 style="color: var(--asfour-yellow); margin-bottom: 10px; font-size: 14px;">👥 إدارة حسابات الموظفين والصلاحيات</h3>
                     <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px;">
-                        <input type="text" id="newUserName" placeholder="اسم المستخدم الجديد">
-                        <input type="password" id="newUserPass" placeholder="كلمة السر">
-                        <select id="newUserRole" style="border-color: var(--border-color);">
+                        <input type="text" id="newUserName" placeholder="اسم المستخدم الجديد" onkeydown="kbNav(event, 'newUserPass')">
+                        <input type="password" id="newUserPass" placeholder="كلمة السر" onkeydown="kbNav(event, 'newUserRole')">
+                        <select id="newUserRole" onkeydown="if(event.key==='Enter'){ event.preventDefault(); addNewUser(); }" style="border-color: var(--border-color);">
                             <option value="admin">مدير نظام (كامل الصلاحيات)</option>
                             <option value="employee">موظف (صلاحيات إدخال وإخراج)</option>
                             <option value="viewer">زائر (للقراءة فقط)</option>
                         </select>
-                        <button class="btn-primary" onclick="addNewUser()">➕ إضافة حساب جديد</button>
+                        <button class="btn-primary" onclick="addNewUser()">➕ إضافة حساب جديد (Enter)</button>
                     </div>
                     <div class="table-container">
                         <table>
@@ -825,7 +920,10 @@
 
     </div>
 </div>
+
+<!-- مكتبات فايربيس وملف الجافاسكربت في نهاية الصفحة -->
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script> 
+<script src="app.js"></script>
 </body>
 </html>

@@ -14,6 +14,7 @@ const dbRef = firebase.database().ref('asfour_data');
 
 let db = [];
 let whs = ["المخزن الرئيسي"];
+let groupsList = ["تربيع", "مجاري", "مبسط"];
 let logs = [];
 let reservations = [];
 let users = { "admin": { pass: "000", role: "admin" } }; 
@@ -25,6 +26,152 @@ let selectedInventoryItem = null;
 let selectedLogItem = null; 
 let currentDropdownFocusIndex = -1;
 let currentLoggedUser = "";
+
+// === دوال مساعدة للأرقام العربية (الهندية) والبحث المرن والمجموعات ===
+function toArabicNumbers(str) {
+    if (str === null || str === undefined) return '';
+    return String(str).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+}
+
+function normalizeForSearch(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+        .toLowerCase()
+        .trim();
+}
+
+function getItemGroup(item) {
+    if (!item) return 'أخرى';
+    if (item.group && item.group.trim() !== '') return item.group.trim();
+    const firstWord = String(item.name || '').trim().split(/\s+/)[0];
+    return firstWord || 'أخرى';
+}
+
+function getAllGroups() {
+    const groupSet = new Set(groupsList.map(g => g.trim()).filter(Boolean));
+    db.forEach(item => {
+        groupSet.add(getItemGroup(item));
+    });
+    return Array.from(groupSet);
+}
+
+function updateGroupDropdowns() {
+    const groups = getAllGroups();
+    ['stockGroupFilter', 'invGroupFilter'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            const currentVal = el.value;
+            let options = '<option value="ALL">📂 كل المجموعات</option>';
+            groups.forEach(g => {
+                options += `<option value="${g}">📦 ${toArabicNumbers(g)}</option>`;
+            });
+            el.innerHTML = options;
+            if (currentVal && (currentVal === 'ALL' || groups.includes(currentVal))) {
+                el.value = currentVal;
+            }
+        }
+    });
+
+    const newProdGroupSelect = document.getElementById('newProdGroup');
+    if (newProdGroupSelect) {
+        const currentVal = newProdGroupSelect.value;
+        let options = '<option value="">-- تحديد تلقائي من اسم المادة --</option>';
+        groups.forEach(g => {
+            options += `<option value="${g}">📦 ${toArabicNumbers(g)}</option>`;
+        });
+        newProdGroupSelect.innerHTML = options;
+        if (currentVal && groups.includes(currentVal)) {
+            newProdGroupSelect.value = currentVal;
+        }
+    }
+}
+
+function selectGroupCard(groupName) {
+    const el = document.getElementById('stockGroupFilter');
+    if (!el) return;
+    el.value = (el.value === groupName) ? 'ALL' : groupName;
+    renderData();
+}
+
+// === إدارة المجموعات (إضافة / تعديل / حذف) ===
+function addNewGroup() {
+    if (!isAdmin()) return alert("🚨 عذراً، إدارة المجموعات صلاحية للمدير فقط.");
+    const input = document.getElementById('newGroupName');
+    const rawVal = input.value.trim();
+    if (!rawVal) return;
+
+    const val = toArabicNumbers(rawVal);
+    const allGroups = getAllGroups();
+    if (allGroups.some(g => normalizeForSearch(g) === normalizeForSearch(val))) {
+        alert("🚨 هذه المجموعة موجودة مسبقاً.");
+        input.focus();
+        return;
+    }
+
+    groupsList.push(val);
+    input.value = '';
+    save();
+    updateGroupDropdowns();
+    input.focus();
+}
+
+function quickAddGroup() {
+    if (!isAdmin()) return alert("🚨 عذراً، إدارة المجموعات صلاحية للمدير فقط.");
+    const rawVal = prompt("أدخل اسم المجموعة الجديدة:");
+    if (!rawVal || !rawVal.trim()) return;
+
+    const val = toArabicNumbers(rawVal.trim());
+    const allGroups = getAllGroups();
+    if (allGroups.some(g => normalizeForSearch(g) === normalizeForSearch(val))) {
+        alert("🚨 هذه المجموعة موجودة مسبقاً، سيتم اختيارها لك.");
+    } else {
+        groupsList.push(val);
+        save();
+    }
+
+    updateGroupDropdowns();
+    const selectEl = document.getElementById('newProdGroup');
+    if (selectEl) {
+        selectEl.value = val;
+        selectEl.focus();
+    }
+}
+
+function editGroupName(oldName) {
+    if (!isAdmin()) return alert("🚨 صلاحية محصورة بالمدير.");
+    const rawNew = prompt(`تعديل اسم المجموعة [ ${toArabicNumbers(oldName)} ] إلى:`, toArabicNumbers(oldName));
+    if (!rawNew || !rawNew.trim()) return;
+
+    const newName = toArabicNumbers(rawNew.trim());
+    if (newName === oldName) return;
+
+    const idx = groupsList.indexOf(oldName);
+    if (idx !== -1) {
+        groupsList[idx] = newName;
+    } else if (!groupsList.includes(newName)) {
+        groupsList.push(newName);
+    }
+
+    db.forEach(item => {
+        if (getItemGroup(item) === oldName) {
+            item.group = newName;
+        }
+    });
+
+    save();
+    updateGroupDropdowns();
+    alert("✅ تم تعديل اسم المجموعة وتحديث المواد المرتبطة بها!");
+}
+
+function removeGroup(groupName) {
+    if (!isAdmin()) return alert("🚨 صلاحية محصورة بالمدير.");
+    if (confirm(`هل تريد حذف المجموعة [ ${toArabicNumbers(groupName)} ] من القائمة؟`)) {
+        groupsList = groupsList.filter(g => g !== groupName);
+        save();
+        updateGroupDropdowns();
+    }
+}
 
 (function initTheme() {
     const savedTheme = localStorage.getItem('asfour-theme') || 'dark';
@@ -103,24 +250,28 @@ function login() {
         
         if (isViewer()) {
             document.body.classList.add('viewer-mode');
+            document.body.classList.remove('admin-mode');
             setupTab.style.display = 'none';
             roleLabel.innerHTML = `<span style="background:#3498db; color:white; padding:2px 6px; border-radius:4px; font-size:11px;">زائر (مراقبة فقط)</span>`;
         } else if (isAdmin()) {
             document.body.classList.remove('viewer-mode');
+            document.body.classList.add('admin-mode');
             setupTab.style.display = 'block';
             roleLabel.innerHTML = `<span style="background:var(--danger); color:white; padding:2px 6px; border-radius:4px; font-size:11px;">مدير نظام</span>`;
         } else {
             document.body.classList.remove('viewer-mode');
+            document.body.classList.remove('admin-mode');
             setupTab.style.display = 'none';
             roleLabel.innerHTML = `<span style="background:var(--orange); color:white; padding:2px 6px; border-radius:4px; font-size:11px;">موظف</span>`;
         }
 
         errorMsg.style.display = 'none';
+        updateGroupDropdowns();
         renderData();
         
         setTimeout(() => {
-            const firstTab = document.querySelector('.tab-btn.active');
-            if(firstTab) firstTab.focus();
+            const searchEl = document.getElementById('stockSearch');
+            if(searchEl) searchEl.focus();
         }, 100);
     } else {
         errorMsg.style.display = 'block';
@@ -129,11 +280,33 @@ function login() {
     }
 }
 
+// === دالة الترقيم التلقائي لفاتورة داخل ===
+function generateAutoInvoiceIn() {
+    let maxNum = 0;
+    logs.forEach(log => {
+        if (log.invoiceNum) {
+            let numMatch = String(log.invoiceNum).match(/\d+/);
+            if (numMatch) {
+                let num = parseInt(numMatch[0]);
+                if (num > maxNum) {
+                    maxNum = num;
+                }
+            }
+        }
+    });
+    let newNum = maxNum + 1;
+    const inInvInput = document.getElementById('inInvoiceNum');
+    if (inInvInput) {
+        inInvInput.value = newNum;
+    }
+}
+
 dbRef.on('value', (snapshot) => {
     const data = snapshot.val();
     if (data && (data.items || data.warehouses || data.users)) {
         db = data.items || [];
         whs = data.warehouses || ["المخزن الرئيسي"];
+        groupsList = data.groups || ["تربيع", "مجاري", "مبسط"];
         logs = data.logs || [];
         reservations = data.reservations || [];
         appLogoBase64 = data.appLogoBase64 || ""; 
@@ -145,10 +318,14 @@ dbRef.on('value', (snapshot) => {
         }
         
         updateWHDropdowns();
+        updateGroupDropdowns();
         displayUploadedLogo(); 
         
         if (document.getElementById('main-app').style.display === 'block') {
             renderData(); 
+            if (document.getElementById('in-view').style.display === 'block') {
+                generateAutoInvoiceIn();
+            }
         }
     }
 });
@@ -171,6 +348,7 @@ function save() {
     dbRef.set({
         items: db,
         warehouses: whs,
+        groups: groupsList,
         logs: logs,
         reservations: reservations,
         users: users,
@@ -216,6 +394,12 @@ function checkInvoiceUniqueness(e, type, nextId) {
         let invInput = document.getElementById(type + 'InvoiceNum');
         let invNum = invInput.value.trim();
 
+        if (type === 'out' && invNum === "") {
+            alert("🚨 يرجى إدخال رقم فاتورة الخارج أولاً! لا يمكن المتابعة بدون رقم الفاتورة.");
+            invInput.focus();
+            return;
+        }
+
         if (invNum !== "") {
             let isDuplicate = logs.some(l => l.invoiceNum === invNum);
             if (isDuplicate) {
@@ -242,8 +426,42 @@ function kbNav(e, nextId) {
     } 
 }
 
+// === اختصارات الكيبورد العامة للتنقل السريع ===
 document.addEventListener('keydown', function(e) {
     if (document.getElementById('main-app').style.display !== 'block') return;
+
+    // Alt + 1..7 للتنقل المباشر بين التبويبات
+    if (e.altKey && e.key >= '1' && e.key <= '7') {
+        e.preventDefault();
+        const tabsButtons = Array.from(document.querySelectorAll('#mainTabsList .tab-btn'));
+        const idx = parseInt(e.key) - 1;
+        if (tabsButtons[idx] && tabsButtons[idx].style.display !== 'none') {
+            tabsButtons[idx].click();
+        }
+        return;
+    }
+
+    // Ctrl + Enter لترحيل الفاتورة مباشرة
+    if (e.ctrlKey && e.key === 'Enter') {
+        if (document.getElementById('in-view').style.display === 'block') {
+            e.preventDefault();
+            saveFinalInvoice('in');
+            return;
+        }
+        if (document.getElementById('out-view').style.display === 'block') {
+            e.preventDefault();
+            saveFinalInvoice('out');
+            return;
+        }
+    }
+
+    // Escape لإغلاق القوائم المنسدلة وإلغاء التركيز
+    if (e.key === 'Escape') {
+        closeAllDropdowns();
+        if (document.activeElement) document.activeElement.blur();
+        return;
+    }
+
     if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT') return; 
 
     const tabsButtons = Array.from(document.querySelectorAll('#mainTabsList .tab-btn')).filter(btn => btn.style.display !== 'none');
@@ -254,8 +472,7 @@ document.addEventListener('keydown', function(e) {
         if (currentIndex === -1) {
             tabsButtons[0].focus();
         } else {
-            let nextIndex = currentIndex + 1;
-            if (nextIndex >= tabsButtons.length) nextIndex = 0;
+            let nextIndex = (currentIndex + 1) % tabsButtons.length;
             tabsButtons[nextIndex].focus();
             tabsButtons[nextIndex].click();
         }
@@ -264,8 +481,7 @@ document.addEventListener('keydown', function(e) {
         if (currentIndex === -1) {
             tabsButtons[0].focus();
         } else {
-            let prevIndex = currentIndex - 1;
-            if (prevIndex < 0) prevIndex = tabsButtons.length - 1;
+            let prevIndex = (currentIndex - 1 + tabsButtons.length) % tabsButtons.length;
             tabsButtons[prevIndex].focus();
             tabsButtons[prevIndex].click();
         }
@@ -327,18 +543,39 @@ function switchTab(id, btn) {
 
     closeAllDropdowns();
     renderData();
+
+    if(id === 'in-view') {
+        generateAutoInvoiceIn();
+    }
+
+    // تركيز تلقائي على الحقل الأساسي لكل تبويب لتسهيل العمل بالكيبورد
+    setTimeout(() => {
+        const focusMap = {
+            'stock-view': 'stockSearch',
+            'inv-view': 'invSearch',
+            'in-view': 'inNameSearch',
+            'out-view': 'outInvoiceNum',
+            'res-view': isAdmin() ? 'resNameSearch' : 'resSearchQuery',
+            'logs-view': 'printInvoiceInput',
+            'setup-view': 'newProdItem'
+        };
+        const targetEl = document.getElementById(focusMap[id]);
+        if (targetEl && targetEl.offsetParent !== null) {
+            targetEl.focus();
+        }
+    }, 50);
 }
 
 function showDropdown(type) {
     closeAllDropdowns();
     currentDropdownFocusIndex = -1;
     const dropdown = document.getElementById(type + 'Dropdown');
-    const inputVal = document.getElementById(type + 'NameSearch').value.toLowerCase();
+    const inputVal = normalizeForSearch(document.getElementById(type + 'NameSearch').value);
     
-    let filtered = db.filter(item => item.name.toLowerCase().includes(inputVal));
+    let filtered = db.filter(item => normalizeForSearch(item.name).includes(inputVal));
     if(filtered.length === 0) filtered = db;
     dropdown.innerHTML = filtered.map(item => `
-        <div class="custom-dropdown-item" onclick="selectDropdownItem('${type}', '${item.name}')">${item.name}</div>
+        <div class="custom-dropdown-item" onclick="selectDropdownItem('${type}', '${item.name}')">${toArabicNumbers(item.name)}</div>
     `).join('');
     dropdown.style.display = 'block';
 }
@@ -346,11 +583,11 @@ function showDropdown(type) {
 function filterDropdown(type) {
     currentDropdownFocusIndex = -1;
     const dropdown = document.getElementById(type + 'Dropdown');
-    const inputVal = document.getElementById(type + 'NameSearch').value.toLowerCase();
-    const filtered = db.filter(item => item.name.toLowerCase().includes(inputVal));
+    const inputVal = normalizeForSearch(document.getElementById(type + 'NameSearch').value);
+    const filtered = db.filter(item => normalizeForSearch(item.name).includes(inputVal));
     if(filtered.length > 0) {
         dropdown.innerHTML = filtered.map(item => `
-            <div class="custom-dropdown-item" onclick="selectDropdownItem('${type}', '${item.name}')">${item.name}</div>
+            <div class="custom-dropdown-item" onclick="selectDropdownItem('${type}', '${item.name}')">${toArabicNumbers(item.name)}</div>
         `).join('');
         dropdown.style.display = 'block';
     } else {
@@ -368,7 +605,7 @@ function showGlobalSearchDropdown(view) {
     
     const dropdown = document.getElementById(dropdownId);
     if (!dropdown) return;
-    const inputVal = document.getElementById(inputId).value.toLowerCase();
+    const inputVal = normalizeForSearch(document.getElementById(inputId).value);
     let listItems = [];
     if(view === 'stock' || view === 'inv' || view === 'logGlobal') {
         listItems = db.map(i => i.name);
@@ -378,10 +615,10 @@ function showGlobalSearchDropdown(view) {
         listItems = [...uniqueCustomers, ...uniqueItems];
     }
 
-    let filtered = listItems.filter(name => name.toLowerCase().includes(inputVal));
+    let filtered = listItems.filter(name => normalizeForSearch(name).includes(inputVal));
     if(filtered.length === 0) filtered = listItems.slice(0, 15);
     dropdown.innerHTML = filtered.map(name => `
-        <div class="custom-dropdown-item" onclick="selectGlobalSearchItem('${view}', '${name}')">${name}</div>
+        <div class="custom-dropdown-item" onclick="selectGlobalSearchItem('${view}', '${name}')">${toArabicNumbers(name)}</div>
     `).join('');
     dropdown.style.display = 'block';
 }
@@ -395,7 +632,7 @@ function filterGlobalSearch(view) {
     
     const dropdown = document.getElementById(dropdownId);
     if (!dropdown) return;
-    const inputVal = document.getElementById(inputId).value.toLowerCase();
+    const inputVal = normalizeForSearch(document.getElementById(inputId).value);
     let listItems = [];
     if(view === 'stock' || view === 'inv' || view === 'logGlobal') {
         listItems = db.map(i => i.name);
@@ -405,10 +642,10 @@ function filterGlobalSearch(view) {
         listItems = [...uniqueCustomers, ...uniqueItems];
     }
 
-    let filtered = listItems.filter(name => name.toLowerCase().includes(inputVal));
+    let filtered = listItems.filter(name => normalizeForSearch(name).includes(inputVal));
     if(filtered.length > 0) {
         dropdown.innerHTML = filtered.map(name => `
-            <div class="custom-dropdown-item" onclick="selectGlobalSearchItem('${view}', '${name}')">${name}</div>
+            <div class="custom-dropdown-item" onclick="selectGlobalSearchItem('${view}', '${name}')">${toArabicNumbers(name)}</div>
         `).join('');
         dropdown.style.display = 'block';
     } else {
@@ -428,7 +665,7 @@ function selectGlobalSearchItem(view, value) {
     if(view === 'res') { dropdownId = 'resSearchDropdown'; inputId = 'resSearchQuery'; }
     if(view === 'logGlobal') { dropdownId = 'logSearchDropdown'; inputId = 'logItemSearch'; }
     
-    document.getElementById(inputId).value = value;
+    document.getElementById(inputId).value = toArabicNumbers(value);
     document.getElementById(dropdownId).style.display = 'none';
     currentDropdownFocusIndex = -1;
     if(view === 'stock') selectedStockItem = value;
@@ -448,47 +685,105 @@ document.addEventListener('click', function(e) {
 });
 
 function selectDropdownItem(type, value) {
-    document.getElementById(type + 'NameSearch').value = value;
+    document.getElementById(type + 'NameSearch').value = toArabicNumbers(value);
     document.getElementById(type + 'Name').value = value;
     document.getElementById(type+'Dropdown').style.display = 'none';
     currentDropdownFocusIndex = -1;
     if(document.getElementById(type + 'Qty')) document.getElementById(type + 'Qty').focus();
 }
 
+// === إضافة مادة جديدة بالأرقام الهندية والمجموعة المختارة وإدراجها بعد المواد المشابهة لها ===
 function addNewItem() {
     if(!isAdmin()) return alert("🚨 عذراً، لا تمتلك صلاحيات الإضافة أو الحذف.");
-    const val = document.getElementById('newProdItem').value.trim();
-    if(!val || db.find(i => i.name === val)) return;
-    db.push({name: val, stocks: {}, weights: {}}); 
-    document.getElementById('newProdItem').value = '';
+    const itemInput = document.getElementById('newProdItem');
+    const groupSelect = document.getElementById('newProdGroup');
+    const rawVal = itemInput.value.trim();
+    if(!rawVal) {
+        itemInput.focus();
+        return;
+    }
+
+    const val = toArabicNumbers(rawVal);
+    const selectedGroup = groupSelect ? groupSelect.value.trim() : '';
+    const groupVal = selectedGroup ? toArabicNumbers(selectedGroup) : val.split(/\s+/)[0];
+
+    if(db.find(i => normalizeForSearch(i.name) === normalizeForSearch(val))) {
+        alert("🚨 هذه المادة موجودة مسبقاً في القائمة.");
+        itemInput.focus();
+        return;
+    }
+
+    if (!groupsList.some(g => normalizeForSearch(g) === normalizeForSearch(groupVal))) {
+        groupsList.push(groupVal);
+    }
+
+    const targetGroupNorm = normalizeForSearch(groupVal);
+    let lastSimilarIndex = -1;
+
+    for (let i = db.length - 1; i >= 0; i--) {
+        const itemGroupNorm = normalizeForSearch(getItemGroup(db[i]));
+        if (itemGroupNorm === targetGroupNorm) {
+            lastSimilarIndex = i;
+            break;
+        }
+    }
+
+    const newItemObj = { name: val, group: groupVal, stocks: {}, weights: {} };
+
+    if (lastSimilarIndex !== -1) {
+        db.splice(lastSimilarIndex + 1, 0, newItemObj);
+    } else {
+        db.push(newItemObj);
+    }
+
+    itemInput.value = '';
     save();
+    itemInput.focus();
 }
 
 function editItemName(oldName) {
     if(!isAdmin()) return alert("🚨 عذراً، صلاحية التعديل محصورة بالمدير.");
-    const newName = prompt(`تعديل اسم المادة الحالي [ ${oldName} ] إلى:`, oldName);
-    if (!newName || newName.trim() === "" || newName === oldName) return;
-    if (db.find(i => i.name === newName.trim())) return alert("🚨 هذا الاسم موجود بالفعل في قائمة المواد.");
-
     const item = db.find(i => i.name === oldName);
-    if (item) {
-        item.name = newName.trim();
-        logs.forEach(l => { if (l.name === oldName) l.name = newName.trim(); });
-        reservations.forEach(r => { if (r.name === oldName) r.name = newName.trim(); });
-        
-        save();
-        alert("✅ تم تعديل اسم المادة بنجاح وتحديث كافة الارتباطات الخاصة بها!");
-        renderData();
+    if (!item) return;
+
+    const newNameInput = prompt(`تعديل اسم المادة الحالي [ ${toArabicNumbers(oldName)} ] إلى:`, toArabicNumbers(oldName));
+    if (!newNameInput || newNameInput.trim() === "") return;
+
+    const newName = toArabicNumbers(newNameInput.trim());
+    if (db.find(i => i.name !== oldName && normalizeForSearch(i.name) === normalizeForSearch(newName))) {
+        return alert("🚨 هذا الاسم موجود بالفعل في قائمة المواد.");
     }
+
+    const currentGroup = getItemGroup(item);
+    const newGroupInput = prompt(`تعديل اسم المجموعة (المجموعات المتاحة: ${getAllGroups().join('، ')}):`, toArabicNumbers(currentGroup));
+    if (newGroupInput !== null && newGroupInput.trim() !== "") {
+        const cleanGroup = toArabicNumbers(newGroupInput.trim());
+        item.group = cleanGroup;
+        if (!groupsList.some(g => normalizeForSearch(g) === normalizeForSearch(cleanGroup))) {
+            groupsList.push(cleanGroup);
+        }
+    }
+
+    if (newName !== oldName) {
+        item.name = newName;
+        logs.forEach(l => { if (l.name === oldName) l.name = newName; });
+        reservations.forEach(r => { if (r.name === oldName) r.name = newName; });
+    }
+    
+    save();
+    alert("✅ تم تعديل المادة والمجموعة بنجاح!");
+    renderData();
 }
 
 function addNewWH() {
     if(!isAdmin()) return alert("🚨 هذا الإجراء متاح فقط لمدير النظام.");
-    const val = document.getElementById('newWHName').value.trim();
+    const input = document.getElementById('newWHName');
+    const val = input.value.trim();
     if(!val || whs.includes(val)) return;
     whs.push(val);
-    document.getElementById('newWHName').value = '';
+    input.value = '';
     save();
+    input.focus();
 }
 
 function addNewUser() {
@@ -506,6 +801,7 @@ function addNewUser() {
     document.getElementById('newUserPass').value = '';
     save();
     alert(`✅ تم حفظ حساب [ ${user} ] بنجاح!`);
+    document.getElementById('newUserName').focus();
 }
 
 function editUserFields(oldUser) {
@@ -605,7 +901,7 @@ function quickEditItem(itemName) {
 
     let currentQty = item.stocks[targetWH] || 0;
     let currentWeight = item.weights[targetWH] || 0;
-    let newQtyInput = prompt(`تعديل رصيد [ ${itemName} ] في [ ${targetWH} ]:\nالكمية الحالية هي (${currentQty} حزمة).\nأدخل الكمية الجديدة:`, currentQty);
+    let newQtyInput = prompt(`تعديل رصيد [ ${toArabicNumbers(itemName)} ] في [ ${targetWH} ]:\nالكمية الحالية هي (${currentQty} حزمة).\nأدخل الكمية الجديدة:`, currentQty);
     if (newQtyInput === null) return; 
     
     let newWeightInput = prompt(`أدخل الوزن الإجمالي الجديد بالـ (كجم):\nالوزن الحالي هو (${currentWeight} كجم):`, currentWeight);
@@ -662,6 +958,11 @@ function addToInvoice(type) {
     if(isViewer()) return alert("🚨 عذراً، حسابك للقراءة فقط. لا يمكنك إضافة فواتير.");
     
     const invoiceNum = document.getElementById(type+'InvoiceNum').value.trim(); 
+
+    if (type === 'out' && invoiceNum === "") {
+        document.getElementById('outInvoiceNum').focus();
+        return alert("🚨 لا يمكن إضافة مواد لفاتورة الخارج بدون إدخال رقم الفاتورة!");
+    }
     
     if (invoiceNum !== "") {
         if (logs.some(l => l.invoiceNum === invoiceNum)) {
@@ -695,7 +996,7 @@ function renderInvoice(type) {
     let totalInvoiceWeight = tempInvoice[type].reduce((sum, item) => sum + item.weight, 0);
     let tableBody = tempInvoice[type].map((item, idx) => `
         <tr>
-            <td>${item.name}</td>
+            <td>${toArabicNumbers(item.name)}</td>
             <td>${item.qty} ح</td>
             <td>${item.wh}</td>
             <td style="font-weight:bold; color:var(--asfour-yellow);">${item.weight.toFixed(2)} كجم</td>
@@ -715,7 +1016,7 @@ function renderInvoice(type) {
 function editInvoiceItem(type, idx) {
     if(isViewer()) return;
     const item = tempInvoice[type][idx];
-    document.getElementById(type+'NameSearch').value = item.name;
+    document.getElementById(type+'NameSearch').value = toArabicNumbers(item.name);
     document.getElementById(type+'Name').value = item.name;
     document.getElementById(type+'Qty').value = item.qty;
     document.getElementById(type+'WH').value = item.wh;
@@ -736,6 +1037,25 @@ function editInvoiceItem(type, idx) {
 function saveFinalInvoice(type) {
     if(isViewer()) return alert("🚨 عذراً، حسابك للقراءة فقط. لا يمكنك الترحيل.");
     if(tempInvoice[type].length === 0) return;
+
+    if (type === 'out') {
+        const currentOutInvNum = document.getElementById('outInvoiceNum').value.trim();
+        const finalInvNum = currentOutInvNum || (tempInvoice['out'][0] && tempInvoice['out'][0].invoiceNum ? tempInvoice['out'][0].invoiceNum.trim() : '');
+        if (!finalInvNum) {
+            document.getElementById('outInvoiceNum').focus();
+            return alert("🚨 لا يمكن حفظ وترحيل فاتورة الخارج بدون رقم فاتورة!");
+        }
+        if (logs.some(l => l.invoiceNum === finalInvNum)) {
+            document.getElementById('outInvoiceNum').focus();
+            return alert("🚨 خطأ: رقم الفاتورة مستخدم مسبقاً في الأرشيف!");
+        }
+        tempInvoice['out'].forEach(item => {
+            if (!item.invoiceNum || item.invoiceNum.trim() === '') {
+                item.invoiceNum = finalInvNum;
+            }
+        });
+    }
+
     let hasError = false;
 
     if (type === 'out') {
@@ -743,7 +1063,7 @@ function saveFinalInvoice(type) {
             const item = db.find(i => i.name === invItem.name);
             let currentStock = item && item.stocks && item.stocks[invItem.wh] ? item.stocks[invItem.wh] : 0;
             if (currentStock < invItem.qty) {
-                alert(`🚨 خطأ في الترحيل!\n[ ${invItem.name} ] الرصيد الحالي بالمخزن هو (${currentStock}) فقط.`);
+                alert(`🚨 خطأ في الترحيل!\n[ ${toArabicNumbers(invItem.name)} ] الرصيد الحالي بالمخزن هو (${currentStock}) فقط.`);
                 hasError = true;
             }
         });
@@ -770,12 +1090,21 @@ function saveFinalInvoice(type) {
     renderInvoice(type);
     save();
     setDefaultDates();
-    document.getElementById(type+'InvoiceNum').value = ''; 
+
+    if(type === 'out') {
+        document.getElementById('outInvoiceNum').value = ''; 
+        document.getElementById('outInvoiceNum').focus();
+    } else {
+        generateAutoInvoiceIn();
+        document.getElementById('inNameSearch').focus();
+    }
+    
     alert("تم ترحيل الفاتورة بنجاح!");
 }
 
+// === إدارة الحجوزات (صلاحية محصورة بالمدير فقط) ===
 function addReservation() {
-    if(isViewer()) return alert("🚨 عذراً، حسابك للقراءة فقط. لا يمكنك إضافة حجوزات.");
+    if(!isAdmin()) return alert("🚨 عذراً، إضافة وتعديل الحجوزات صلاحية متاحة للمدير فقط.");
     const name = document.getElementById('resName').value;
     const qty = parseFloat(document.getElementById('resQty').value) || 0;
     const wh = document.getElementById('resWH').value; 
@@ -789,7 +1118,6 @@ function addReservation() {
     if (!item.stocks) item.stocks = {};
 
     if(editIndex > -1) {
-        if(!isAdmin()) return alert("🚨 تعديل الحجوزات المثبتة متاح للمدير فقط.");
         const oldRes = reservations[editIndex];
         const oldItem = db.find(i => i.name === oldRes.name);
         if(oldItem && oldItem.stocks) {
@@ -826,21 +1154,20 @@ function addReservation() {
 }
 
 function editReservation(idx) {
-    if(isViewer()) return;
     if(!isAdmin()) return alert("🚨 ميزة التعديل هي صلاحية للمدير فقط.");
-    const resQuery = document.getElementById('resSearchQuery').value.toLowerCase();
+    const resQuery = normalizeForSearch(document.getElementById('resSearchQuery').value);
     let filteredRes = reservations;
     if(resQuery) {
         filteredRes = reservations.filter(r => 
-            (r.customer && r.customer.toLowerCase().includes(resQuery)) || 
-            (r.name && r.name.toLowerCase().includes(resQuery))
+            (r.customer && normalizeForSearch(r.customer).includes(resQuery)) || 
+            (r.name && normalizeForSearch(r.name).includes(resQuery))
         );
     }
     const targetRes = filteredRes[idx];
     const actualIndex = reservations.indexOf(targetRes);
     if (actualIndex !== -1) {
         const res = reservations[actualIndex];
-        document.getElementById('resNameSearch').value = res.name;
+        document.getElementById('resNameSearch').value = toArabicNumbers(res.name);
         document.getElementById('resName').value = res.name;
         document.getElementById('resQty').value = res.qty;
         document.getElementById('resWH').value = res.wh || whs[0] || "المخزن الرئيسي";
@@ -852,15 +1179,14 @@ function editReservation(idx) {
 }
 
 function removeReservation(idx) {
-    if(isViewer()) return;
     if(!isAdmin()) return alert("🚨 إلغاء ورفع الحجز متاح للمدير فقط.");
     if(confirm('هل تريد إلغاء الحجز وإعادة المواد للمستودع؟')) {
-        const resQuery = document.getElementById('resSearchQuery').value.toLowerCase();
+        const resQuery = normalizeForSearch(document.getElementById('resSearchQuery').value);
         let filteredRes = reservations;
         if(resQuery) {
             filteredRes = reservations.filter(r => 
-                (r.customer && r.customer.toLowerCase().includes(resQuery)) || 
-                (r.name && r.name.toLowerCase().includes(resQuery))
+                (r.customer && normalizeForSearch(r.customer).includes(resQuery)) || 
+                (r.name && normalizeForSearch(r.name).includes(resQuery))
             );
         }
         const actualResItem = filteredRes[idx];
@@ -885,13 +1211,13 @@ function deleteLogItem(idx) {
     if(confirm("هل أنت متأكد من مسح هذه الحركة نهائياً؟")) {
         const typeF = document.getElementById('filterLogType').value;
         const whF = document.getElementById('filterLogWH').value;
-        const senderF = document.getElementById('filterLogSender').value.toLowerCase();
+        const senderF = normalizeForSearch(document.getElementById('filterLogSender').value);
 
         let filteredLogs = logs.filter(l => {
             if(typeF !== 'ALL' && l.type !== typeF) return false;
             if(whF !== 'ALL' && l.wh !== whF) return false;
             if(selectedLogItem && l.name !== selectedLogItem) return false; 
-            if(senderF && !l.sender.toLowerCase().includes(senderF)) return false;
+            if(senderF && !normalizeForSearch(l.sender).includes(senderF)) return false;
             return true;
         });
 
@@ -917,9 +1243,23 @@ function renderData() {
     if(document.getElementById('manageBody')) {
         document.getElementById('manageBody').innerHTML = db.map((i, idx) => `
             <tr>
-                <td style="font-weight:bold;">${i.name}</td>
+                <td style="font-weight:bold;">${toArabicNumbers(i.name)}</td>
+                <td style="color:var(--asfour-accent); font-size:12px;">📦 ${toArabicNumbers(getItemGroup(i))}</td>
                 <td><span onclick="editItemName('${i.name}')" style="cursor:pointer; color:var(--orange); font-weight:bold;">📝 تعديل</span></td>
                 <td><span onclick="if(isAdmin()){ if(confirm('حذف الصنف نهائياً؟')){db.splice(${idx},1);save();} } else { alert('🚨 للمدير فقط'); }" style="cursor:pointer; color:var(--danger); font-weight:bold;">🗑️ حذف</span></td>
+            </tr>
+        `).join('');
+    }
+
+    if(document.getElementById('manageGroupsBody')) {
+        const allGroups = getAllGroups();
+        document.getElementById('manageGroupsBody').innerHTML = allGroups.map((g) => `
+            <tr>
+                <td style="font-weight:bold; color:var(--asfour-accent);">📦 ${toArabicNumbers(g)}</td>
+                <td>
+                    <span onclick="editGroupName('${g}')" style="cursor:pointer; color:var(--orange); font-weight:bold; margin-left:15px;">📝 تعديل</span>
+                    <span onclick="removeGroup('${g}')" style="cursor:pointer; color:var(--danger); font-weight:bold;">🗑️ حذف</span>
+                </td>
             </tr>
         `).join('');
     }
@@ -954,9 +1294,40 @@ function renderData() {
         }).join('');
     }
 
-    const stockSearchQuery = document.getElementById('stockSearch') ? document.getElementById('stockSearch').value.toLowerCase() : '';
+    const stockSearchQuery = document.getElementById('stockSearch') ? normalizeForSearch(document.getElementById('stockSearch').value) : '';
     const selectedWHFilter = document.getElementById('stockWHFilter') ? document.getElementById('stockWHFilter').value : 'ALL';
-    let filteredStockDb = db.filter(i => !selectedStockItem ? i.name.toLowerCase().includes(stockSearchQuery) : i.name === selectedStockItem);
+    const selectedGroupFilter = document.getElementById('stockGroupFilter') ? document.getElementById('stockGroupFilter').value : 'ALL';
+
+    const groupsSummaryEl = document.getElementById('stockGroupsSummary');
+    if (groupsSummaryEl) {
+        const groupTotals = {};
+        db.forEach(i => {
+            const grp = getItemGroup(i);
+            if (!groupTotals[grp]) groupTotals[grp] = { qty: 0, weight: 0 };
+            const qty = selectedWHFilter === 'ALL'
+                ? Object.values(i.stocks || {}).reduce((a, b) => a + b, 0)
+                : (i.stocks && i.stocks[selectedWHFilter] ? i.stocks[selectedWHFilter] : 0);
+            const wt = selectedWHFilter === 'ALL'
+                ? Object.values(i.weights || {}).reduce((a, b) => a + b, 0)
+                : (i.weights && i.weights[selectedWHFilter] ? i.weights[selectedWHFilter] : 0);
+            groupTotals[grp].qty += qty;
+            groupTotals[grp].weight += wt;
+        });
+
+        groupsSummaryEl.innerHTML = Object.entries(groupTotals).map(([grp, vals]) => `
+            <div class="group-card ${selectedGroupFilter === grp ? 'active-group' : ''}" onclick="selectGroupCard('${grp}')">
+                <h4>📦 ${toArabicNumbers(grp)}</h4>
+                <div class="group-weight">⚖️ ${vals.weight.toFixed(1)} كجم</div>
+                <div class="group-qty">🔢 ${vals.qty} حزمة</div>
+            </div>
+        `).join('');
+    }
+
+    let filteredStockDb = db.filter(i => {
+        const matchesSearch = !selectedStockItem ? normalizeForSearch(i.name).includes(stockSearchQuery) : i.name === selectedStockItem;
+        const matchesGroup = selectedGroupFilter === 'ALL' || getItemGroup(i) === selectedGroupFilter;
+        return matchesSearch && matchesGroup;
+    });
     
     if(document.getElementById('stockBody')) {
         document.getElementById('stockBody').innerHTML = filteredStockDb.map(i => {
@@ -977,7 +1348,8 @@ function renderData() {
                 if(itemTotalWeight !== 0) weightsDetail = `<div style="color:var(--asfour-yellow);">⚖️ ${selectedWHFilter}: <b>${itemTotalWeight.toFixed(1)} كج</b></div>`;
             }
             return `<tr>
-                <td style="font-weight:bold; color:#3498db;">${i.name}</td>
+                <td style="font-weight:bold; color:#3498db;">${toArabicNumbers(i.name)}</td>
+                <td style="color:var(--asfour-accent); font-weight:bold;">📦 ${toArabicNumbers(getItemGroup(i))}</td>
                 <td style="color: lightgreen;">📥 ${totalIn} ح</td>
                 <td style="color: coral;">📤 ${totalOut} ح</td>
                 <td>${piecesDetail || '-'}</td>
@@ -987,16 +1359,16 @@ function renderData() {
         }).join('');
     }
 
-    const resQuery = document.getElementById('resSearchQuery') ? document.getElementById('resSearchQuery').value.toLowerCase() : '';
-    let filteredRes = reservations.filter(r => !resQuery || (r.customer && r.customer.toLowerCase().includes(resQuery)) || (r.name && r.name.toLowerCase().includes(resQuery)));
+    const resQuery = document.getElementById('resSearchQuery') ? normalizeForSearch(document.getElementById('resSearchQuery').value) : '';
+    let filteredRes = reservations.filter(r => !resQuery || (r.customer && normalizeForSearch(r.customer).includes(resQuery)) || (r.name && normalizeForSearch(r.name).includes(resQuery)));
     if(document.getElementById('resBody')) {
         document.getElementById('resBody').innerHTML = filteredRes.map((r, idx) => `
             <tr>
                 <td><span style="font-weight:bold; color:var(--asfour-yellow);">${r.customer || 'بدون اسم'}</span><br><small style="color:var(--text-muted); font-size:10px;">📅 ${r.date || ''}</small></td>
-                <td><span style="font-weight:600;">${r.name}</span><br><small style="color:var(--text-muted); font-size:11px;">📍 ${r.wh || 'المخزن الرئيسي'}</small>${r.notes ? `<br><small style="color:var(--orange); font-size:11px;">📝 ${r.notes}</small>` : ''}</td>
+                <td><span style="font-weight:600;">${toArabicNumbers(r.name)}</span><br><small style="color:var(--text-muted); font-size:11px;">📍 ${r.wh || 'المخزن الرئيسي'}</small>${r.notes ? `<br><small style="color:var(--orange); font-size:11px;">📝 ${r.notes}</small>` : ''}</td>
                 <td style="font-weight:bold; text-align:center; color:lightgreen;">${r.qty} ح</td>
                 <td>
-                    ${isViewer() ? '-' : `
+                    ${!isAdmin() ? '-' : `
                     <span onclick="editReservation(${idx})" style="cursor:pointer; color:var(--asfour-yellow); font-weight:bold; margin-left:12px;">📝 تعديل</span>
                     <span onclick="removeReservation(${idx})" style="cursor:pointer; color:var(--danger); font-weight:bold;">🗑️ إلغاء</span>
                     `}
@@ -1007,12 +1379,12 @@ function renderData() {
     
     const typeFilterValue = document.getElementById('filterLogType') ? document.getElementById('filterLogType').value : 'ALL';
     const whFilterValue = document.getElementById('filterLogWH') ? document.getElementById('filterLogWH').value : 'ALL';
-    const senderFilterValue = document.getElementById('filterLogSender') ? document.getElementById('filterLogSender').value.toLowerCase() : '';
+    const senderFilterValue = document.getElementById('filterLogSender') ? normalizeForSearch(document.getElementById('filterLogSender').value) : '';
     let filteredLogs = logs.filter(l => {
         if (typeFilterValue !== 'ALL' && l.type !== typeFilterValue) return false;
         if (whFilterValue !== 'ALL' && l.wh !== whFilterValue) return false;
         if (selectedLogItem && l.name !== selectedLogItem) return false; 
-        if (senderFilterValue && !l.sender.toLowerCase().includes(senderFilterValue)) return false;
+        if (senderFilterValue && !normalizeForSearch(l.sender).includes(senderFilterValue)) return false;
         return true;
     });
     
@@ -1022,7 +1394,7 @@ function renderData() {
                 <td>${l.date}</td>
                 <td style="font-weight:bold; color:var(--asfour-accent);">${l.invoiceNum || '-'}</td>
                 <td style="color:${l.type==='داخل'?'lightgreen':(l.type==='خارج'?'coral':'#3498db')}">${l.type}</td>
-                <td>${l.name}</td>
+                <td>${toArabicNumbers(l.name)}</td>
                 <td>${l.qty}</td>
                 <td>${l.wh}</td>
                 <td>${l.weight.toFixed(1)}</td>
@@ -1035,9 +1407,16 @@ function renderData() {
 }
 
 function renderInventory() {
-    const q = document.getElementById('invSearch') ? document.getElementById('invSearch').value.toLowerCase() : '';
+    const q = document.getElementById('invSearch') ? normalizeForSearch(document.getElementById('invSearch').value) : '';
     const selectedWHFilter = document.getElementById('invWHFilter') ? document.getElementById('invWHFilter').value : 'ALL';
-    let filteredInvDb = db.filter(i => !selectedInventoryItem ? i.name.toLowerCase().includes(q) : i.name === selectedInventoryItem);
+    const selectedGroupFilter = document.getElementById('invGroupFilter') ? document.getElementById('invGroupFilter').value : 'ALL';
+
+    let filteredInvDb = db.filter(i => {
+        const matchesSearch = !selectedInventoryItem ? normalizeForSearch(i.name).includes(q) : i.name === selectedInventoryItem;
+        const matchesGroup = selectedGroupFilter === 'ALL' || getItemGroup(i) === selectedGroupFilter;
+        return matchesSearch && matchesGroup;
+    });
+
     let currentFilteredQty = 0, currentFilteredRes = 0, currentFilteredWeight = 0, currentFilteredNet = 0;
     if(document.getElementById('invBody')) {
         document.getElementById('invBody').innerHTML = filteredInvDb.map(i => {
@@ -1053,7 +1432,8 @@ function renderInventory() {
             currentFilteredNet += totalQty;
             return `
                 <tr>
-                    <td style="font-weight:bold; color:#3498db;">${i.name}</td>
+                    <td style="font-weight:bold; color:#3498db;">${toArabicNumbers(i.name)}</td>
+                    <td style="color:var(--asfour-accent); font-weight:bold;">📦 ${toArabicNumbers(getItemGroup(i))}</td>
                     <td style="color: lightgreen;">📥 ${totalInFromLogs} ح</td>
                     <td style="color: coral;">📤 ${totalOutFromLogs} ح</td>
                     <td>${totalQty + itemRes} ح</td>
@@ -1124,7 +1504,7 @@ function printInvoice() {
                 <tbody>
                     ${invoiceItems.map(item => `
                         <tr>
-                            <td>${item.name}</td>
+                            <td>${toArabicNumbers(item.name)}</td>
                             <td>${item.wh}</td>
                             <td>${item.qty}</td>
                             <td>${item.weight.toFixed(2)}</td>
@@ -1212,7 +1592,6 @@ function exportToBeautifulExcel(title, headers, data, filename) {
     XLSX.writeFile(wb, `${filename}_${today}.xlsx`);
 }
 
-// === دالة جديدة للعرض والمعاينة للطباعة ===
 function previewData(title, headers, data) {
     let printContent = `
         <html lang="ar" dir="rtl">
@@ -1253,17 +1632,21 @@ function previewData(title, headers, data) {
     printWindow.document.close();
 }
 
-// === دوال التصدير المحدثة للتعامل مع العرض والتنزيل ===
-
 function handleInventoryExport(action) {
-    const stockSearchQuery = document.getElementById('stockSearch') ? document.getElementById('stockSearch').value.toLowerCase() : '';
+    const stockSearchQuery = document.getElementById('stockSearch') ? normalizeForSearch(document.getElementById('stockSearch').value) : '';
     const selectedWHFilter = document.getElementById('stockWHFilter') ? document.getElementById('stockWHFilter').value : 'ALL';
-    let filteredStockDb = db.filter(i => !selectedStockItem ? i.name.toLowerCase().includes(stockSearchQuery) : i.name === selectedStockItem);
+    const selectedGroupFilter = document.getElementById('stockGroupFilter') ? document.getElementById('stockGroupFilter').value : 'ALL';
+
+    let filteredStockDb = db.filter(i => {
+        const matchesSearch = !selectedStockItem ? normalizeForSearch(i.name).includes(stockSearchQuery) : i.name === selectedStockItem;
+        const matchesGroup = selectedGroupFilter === 'ALL' || getItemGroup(i) === selectedGroupFilter;
+        return matchesSearch && matchesGroup;
+    });
     
     if (filteredStockDb.length === 0) return alert("⚠️ لا توجد بيانات جرد.");
     
-    const title = "كشف الجرد العام - عصفور ستيل";
-    const headers = ["المادة", "المستودع", "إجمالي الداخل (حزم)", "إجمالي الخارج (حزم)", "الرصيد المتاح (حزم)", "الوزن الحالي (كجم)"];
+    const title = selectedGroupFilter === 'ALL' ? "كشف الجرد العام - عصفور ستيل" : `كشف الجرد - مجموعة (${selectedGroupFilter}) - عصفور ستيل`;
+    const headers = ["المادة", "المجموعة", "المستودع", "إجمالي الداخل (حزم)", "إجمالي الخارج (حزم)", "الرصيد المتاح (حزم)", "الوزن الحالي (كجم)"];
     let data = [];
     
     filteredStockDb.forEach(i => {
@@ -1276,7 +1659,7 @@ function handleInventoryExport(action) {
             let totalOut = logs.filter(l => l.name === i.name && l.type === 'خارج' && l.wh === w).reduce((sum, curr) => sum + curr.qty, 0);
 
             if (q !== 0 || wt !== 0 || totalIn !== 0 || totalOut !== 0) {
-                data.push([i.name, w, totalIn, totalOut, q, parseFloat(wt.toFixed(2))]);
+                data.push([toArabicNumbers(i.name), toArabicNumbers(getItemGroup(i)), w, totalIn, totalOut, q, parseFloat(wt.toFixed(2))]);
             }
         });
     });
@@ -1291,14 +1674,20 @@ function handleInventoryExport(action) {
 }
 
 function handleAvailableExport(action) {
-    const q = document.getElementById('invSearch') ? document.getElementById('invSearch').value.toLowerCase() : '';
+    const q = document.getElementById('invSearch') ? normalizeForSearch(document.getElementById('invSearch').value) : '';
     const selectedWHFilter = document.getElementById('invWHFilter') ? document.getElementById('invWHFilter').value : 'ALL';
-    let filteredInvDb = db.filter(i => !selectedInventoryItem ? i.name.toLowerCase().includes(q) : i.name === selectedInventoryItem);
+    const selectedGroupFilter = document.getElementById('invGroupFilter') ? document.getElementById('invGroupFilter').value : 'ALL';
+
+    let filteredInvDb = db.filter(i => {
+        const matchesSearch = !selectedInventoryItem ? normalizeForSearch(i.name).includes(q) : i.name === selectedInventoryItem;
+        const matchesGroup = selectedGroupFilter === 'ALL' || getItemGroup(i) === selectedGroupFilter;
+        return matchesSearch && matchesGroup;
+    });
     
     if (filteredInvDb.length === 0) return alert("⚠️ لا توجد بيانات متاحة.");
     
-    const title = "تقرير الصافي المتاح للبيع - عصفور ستيل";
-    const headers = ["اسم المادة", "العدد المتبقي (حزم)", "الوزن المتبقي (كجم)"];
+    const title = selectedGroupFilter === 'ALL' ? "تقرير الصافي المتاح للبيع - عصفور ستيل" : `تقرير المتاح للبيع - مجموعة (${selectedGroupFilter}) - عصفور ستيل`;
+    const headers = ["اسم المادة", "المجموعة", "العدد المتبقي (حزم)", "الوزن المتبقي (كجم)"];
     let data = [];
 
     filteredInvDb.forEach(i => {
@@ -1306,7 +1695,7 @@ function handleAvailableExport(action) {
         let totalWeight = selectedWHFilter === 'ALL' ? Object.values(i.weights || {}).reduce((a, b) => a + b, 0) : (i.weights && i.weights[selectedWHFilter] ? i.weights[selectedWHFilter] : 0);
         
         if (totalQty > 0) {
-            data.push([i.name, totalQty, parseFloat(totalWeight.toFixed(2))]);
+            data.push([toArabicNumbers(i.name), toArabicNumbers(getItemGroup(i)), totalQty, parseFloat(totalWeight.toFixed(2))]);
         }
     });
 
@@ -1322,13 +1711,13 @@ function handleAvailableExport(action) {
 function handleLogsExport(action) {
     const typeF = document.getElementById('filterLogType').value;
     const whF = document.getElementById('filterLogWH').value;
-    const senderF = document.getElementById('filterLogSender').value.toLowerCase();
+    const senderF = normalizeForSearch(document.getElementById('filterLogSender').value);
     
     let logsToExport = logs.filter(l => {
         if(typeF !== 'ALL' && l.type !== typeF) return false;
         if(whF !== 'ALL' && l.wh !== whF) return false;
         if(selectedLogItem && l.name !== selectedLogItem) return false; 
-        if(senderF && !l.sender.toLowerCase().includes(senderF)) return false;
+        if(senderF && !normalizeForSearch(l.sender).includes(senderF)) return false;
         return true;
     });
 
@@ -1343,7 +1732,7 @@ function handleLogsExport(action) {
             l.date,
             l.invoiceNum || "-",
             l.type,
-            l.name,
+            toArabicNumbers(l.name),
             l.qty,
             l.wh,
             parseFloat(l.weight.toFixed(2)),
