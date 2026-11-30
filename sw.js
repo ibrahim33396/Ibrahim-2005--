@@ -1,7 +1,7 @@
 // Service Worker - عصفور ستيل
 // الاستراتيجية: الشبكة أولاً لملفات الموقع (حتى تصل التعديلات فوراً)، والكاش عند انقطاع الاتصال.
 // عند نشر تعديل كبير غيّر رقم VERSION ليُحدَّث الكاش.
-const VERSION = 'asfour-v3';
+const VERSION = 'asfour-v4';
 const CACHE = 'asfour-cache-' + VERSION;
 
 const APP_SHELL = [
@@ -48,7 +48,7 @@ self.addEventListener('fetch', function (event) {
   if (!sameOrigin && !isCdn) return;
 
   event.respondWith(
-    fetch(req).then(function (res) {
+    fetch(sameOrigin ? new Request(req, { cache: 'no-cache' }) : req).then(function (res) {
       if (res && res.status === 200) {
         const copy = res.clone();
         caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
