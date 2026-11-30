@@ -2,18 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-
-    <!-- ===== إعدادات تطبيق الويب (PWA) للآيفون والأندرويد ===== -->
-    <meta name="theme-color" content="#1e2229">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="عصفور ستيل">
-    <meta name="format-detection" content="telephone=no">
-    <link rel="manifest" href="manifest.json">
-    <link rel="apple-touch-icon" href="apple-touch-icon.png">
-    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>عصفور ستيل - إدارة المخازن الاحترافية</title>
     
     <!-- مكتبة xlsx-js-style لتصدير ملفات إكسل بتنسيق احترافي وملون -->
@@ -57,19 +46,14 @@
         }
 
         body {
-            background-image: linear-gradient(rgba(230, 126, 34, 0.15), rgba(0, 0, 0, 0.75)), url('photo_٢٠٢٦-٠٦-١١_١٨-٢٠-١٥.jpg');
+            background-image: linear-gradient(rgba(230, 126, 34, 0.15), rgba(0, 0, 0, 0.75)), url('/photo_٢٠٢٦-٠٦-١١_١٨-٢٠-١٥.jpg');
             background-size: cover;
             background-position: center center;
             background-repeat: no-repeat;
             background-attachment: fixed;
             color: var(--text-main);
             padding: 10px;
-            padding-top: calc(10px + env(safe-area-inset-top, 0px));
-            padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-            padding-left: calc(10px + env(safe-area-inset-left, 0px));
-            padding-right: calc(10px + env(safe-area-inset-right, 0px));
             min-height: 100vh;
-            -webkit-text-size-adjust: 100%;
         }
 
         .container {
@@ -447,6 +431,73 @@
             margin-top: 2px;
         }
 
+
+        /* ===== شريط إخفاء/إظهار المجموعات ===== */
+        .groups-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 8px;
+            padding: 8px 12px;
+            background: var(--asfour-panel);
+            border: 1px solid var(--border-color);
+            border-right: 4px solid var(--asfour-accent);
+            border-radius: 8px;
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+        }
+        .groups-bar .groups-title {
+            font-size: 13px;
+            font-weight: bold;
+            color: var(--asfour-accent);
+        }
+        .groups-bar .groups-mini {
+            display: none;
+            gap: 8px;
+            flex-wrap: wrap;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .groups-bar.collapsed .groups-mini { display: flex; }
+        .groups-bar .groups-mini span {
+            background: var(--input-bg);
+            padding: 3px 10px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+        }
+        .groups-toggle-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            padding: 6px 14px;
+            font-size: 12px;
+            font-weight: bold;
+            color: var(--text-main);
+            background: linear-gradient(135deg, rgba(230,126,34,0.35), rgba(241,196,15,0.25));
+            border: 1px solid var(--asfour-yellow);
+            border-radius: 20px;
+        }
+        .groups-toggle-btn:hover { filter: brightness(1.2); transform: translateY(-1px); }
+        .groups-toggle-btn .arrow { display: inline-block; transition: transform 0.35s ease; }
+        .groups-bar.collapsed .groups-toggle-btn .arrow { transform: rotate(180deg); }
+
+        .groups-collapsible {
+            display: grid;
+            grid-template-rows: 1fr;
+            opacity: 1;
+            transition: grid-template-rows 0.4s ease, opacity 0.3s ease, margin 0.3s ease;
+        }
+        .groups-collapsible > .groups-inner { overflow: hidden; min-height: 0; }
+        .groups-collapsible.collapsed {
+            grid-template-rows: 0fr;
+            opacity: 0;
+            margin: 0;
+            pointer-events: none;
+        }
+
         .error-msg {
             color: var(--danger);
             margin-top: 10px;
@@ -506,7 +557,6 @@
         <input type="password" id="adminPass" class="login-kb-field" placeholder="الرمز السرّي" autocomplete="off">
         <button id="loginSubmitBtn" class="btn-login-submit" onclick="login()">دخول ومزامنة (Enter)</button>
         <p id="loginError" class="error-msg">❌ البيانات غير صحيحة</p>
-        <p style="margin-top:14px;font-size:11px;color:var(--text-muted);opacity:.7;">الإصدار 4</p>
     </div>
 
     <div id="main-app" style="display: none;">
@@ -534,8 +584,18 @@
         </div>
 
         <div id="stock-view" class="tab-content" style="display: block;">
-            <div style="margin-bottom: 8px; font-size: 13px; color: var(--asfour-accent); font-weight: bold;">📦 أوزان المجموعات الموحدة (اضغط على المجموعة للتصفية):</div>
-            <div id="stockGroupsSummary" class="groups-summary-grid"></div>
+            <div id="groupsBar" class="groups-bar">
+                <div class="groups-title">📦 أوزان المجموعات الموحدة <span style="font-weight: normal; color: var(--text-muted);">(اضغط على المجموعة للتصفية)</span></div>
+                <div id="groupsMini" class="groups-mini"></div>
+                <button type="button" id="groupsToggleBtn" class="groups-toggle-btn" onclick="toggleGroupsPanel()">
+                    <span class="arrow">▲</span><span id="groupsToggleText">إخفاء المجموعات</span>
+                </button>
+            </div>
+            <div id="groupsCollapsible" class="groups-collapsible">
+                <div class="groups-inner">
+                    <div id="stockGroupsSummary" class="groups-summary-grid"></div>
+                </div>
+            </div>
 
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap;">
                 <div style="display: flex; gap: 10px; flex: 1; max-width: 780px; flex-wrap: wrap;">
@@ -938,9 +998,9 @@
     </div>
 </div>
 
-<!-- مكتبات فايربيس وملف الجافاسكربت (app.js) في نهاية الصفحة -->
+<!-- مكتبات فايربيس وملف الجافاسكربت في نهاية الصفحة -->
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script> 
-<script src="app.js?v=4"></script>
+<script src="app.js"></script>
 </body>
 </html>
