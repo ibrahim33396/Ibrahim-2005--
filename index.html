@@ -57,8 +57,10 @@
         }
 
         body {
-            background-color: var(--asfour-dark);
-            background-image: linear-gradient(rgba(230, 126, 34, 0.12), rgba(0, 0, 0, 0.35));
+            background-image: linear-gradient(rgba(230, 126, 34, 0.15), rgba(0, 0, 0, 0.75)), url('photo_٢٠٢٦-٠٦-١١_١٨-٢٠-١٥.jpg');
+            background-size: cover;
+            background-position: center center;
+            background-repeat: no-repeat;
             background-attachment: fixed;
             color: var(--text-main);
             padding: 10px;
@@ -68,29 +70,6 @@
             padding-right: calc(10px + env(safe-area-inset-right, 0px));
             min-height: 100vh;
             -webkit-text-size-adjust: 100%;
-        }
-
-        /* شعار الشركة كخلفية ثابتة في منتصف الشاشة (نسخة للوضع الداكن وأخرى للفاتح) */
-        body::before {
-            content: "";
-            position: fixed;
-            top: 0; right: 0; bottom: 0; left: 0;
-            z-index: -1;
-            pointer-events: none;
-            background-image: url('asfur-bg-dark.png');
-            background-repeat: no-repeat;
-            background-position: center center;
-            background-size: min(85vmin, 720px);
-            opacity: 0.6;
-        }
-
-        [data-theme="light"] body {
-            background-image: none;
-        }
-
-        [data-theme="light"] body::before {
-            background-image: url('asfur-bg-light.png');
-            opacity: 0.45;
         }
 
         .container {

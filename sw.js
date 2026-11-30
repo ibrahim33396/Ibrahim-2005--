@@ -1,7 +1,7 @@
 // Service Worker - عصفور ستيل
 // الاستراتيجية: الشبكة أولاً لملفات الموقع (حتى تصل التعديلات فوراً)، والكاش عند انقطاع الاتصال.
 // عند نشر تعديل كبير غيّر رقم VERSION ليُحدَّث الكاش.
-const VERSION = 'asfour-v2';
+const VERSION = 'asfour-v3';
 const CACHE = 'asfour-cache-' + VERSION;
 
 const APP_SHELL = [
@@ -11,9 +11,7 @@ const APP_SHELL = [
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './apple-touch-icon.png',
-  './asfur-bg-dark.png',
-  './asfur-bg-light.png'
+  './apple-touch-icon.png'
 ];
 
 // مكتبات خارجية يُسمح بتخزينها
