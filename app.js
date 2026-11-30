@@ -1747,3 +1747,12 @@ function handleLogsExport(action) {
         exportToBeautifulExcel(title, headers, data, "أرشيف_الحركات");
     }
 }
+
+// ===== تسجيل Service Worker لتحويل الموقع إلى تطبيق (PWA) =====
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function (err) {
+            console.warn('Service Worker لم يُسجَّل:', err);
+        });
+    });
+}

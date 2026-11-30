@@ -2,7 +2,18 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+
+    <!-- ===== إعدادات تطبيق الويب (PWA) للآيفون والأندرويد ===== -->
+    <meta name="theme-color" content="#1e2229">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="عصفور ستيل">
+    <meta name="format-detection" content="telephone=no">
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
     <title>عصفور ستيل - إدارة المخازن الاحترافية</title>
     
     <!-- مكتبة xlsx-js-style لتصدير ملفات إكسل بتنسيق احترافي وملون -->
@@ -46,14 +57,40 @@
         }
 
         body {
-            background-image: linear-gradient(rgba(230, 126, 34, 0.15), rgba(0, 0, 0, 0.75)), url('/photo_٢٠٢٦-٠٦-١١_١٨-٢٠-١٥.jpg');
-            background-size: cover;
-            background-position: center center;
-            background-repeat: no-repeat;
+            background-color: var(--asfour-dark);
+            background-image: linear-gradient(rgba(230, 126, 34, 0.12), rgba(0, 0, 0, 0.35));
             background-attachment: fixed;
             color: var(--text-main);
             padding: 10px;
+            padding-top: calc(10px + env(safe-area-inset-top, 0px));
+            padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+            padding-left: calc(10px + env(safe-area-inset-left, 0px));
+            padding-right: calc(10px + env(safe-area-inset-right, 0px));
             min-height: 100vh;
+            -webkit-text-size-adjust: 100%;
+        }
+
+        /* شعار الشركة كخلفية ثابتة في منتصف الشاشة (نسخة للوضع الداكن وأخرى للفاتح) */
+        body::before {
+            content: "";
+            position: fixed;
+            top: 0; right: 0; bottom: 0; left: 0;
+            z-index: -1;
+            pointer-events: none;
+            background-image: url('asfur-bg-dark.png');
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-size: min(85vmin, 720px);
+            opacity: 0.6;
+        }
+
+        [data-theme="light"] body {
+            background-image: none;
+        }
+
+        [data-theme="light"] body::before {
+            background-image: url('asfur-bg-light.png');
+            opacity: 0.45;
         }
 
         .container {
@@ -921,7 +958,7 @@
     </div>
 </div>
 
-<!-- مكتبات فايربيس وملف الجافاسكربت في نهاية الصفحة -->
+<!-- مكتبات فايربيس وملف الجافاسكربت (app.js) في نهاية الصفحة -->
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script> 
 <script src="app.js"></script>
