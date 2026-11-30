@@ -1524,9 +1524,7 @@ function printInvoice() {
         </html>
     `;
 
-    let printWindow = window.open('', '_blank', 'width=800,height=600');
-    printWindow.document.write(printContent);
-    printWindow.document.close();
+    showPreviewOverlay(printContent);
 }
 
 function exportToBeautifulExcel(title, headers, data, filename) {
@@ -1592,6 +1590,70 @@ function exportToBeautifulExcel(title, headers, data, filename) {
     XLSX.writeFile(wb, `${filename}_${today}.xlsx`);
 }
 
+// ===== عرض المعاينة والفواتير داخل الصفحة مع زر "رجوع للموقع" =====
+// (بدل فتح نافذة جديدة لا يمكن الرجوع منها داخل التطبيق على الجوال)
+function closePreviewOverlay(silent) {
+    const ov = document.getElementById('previewOverlay');
+    if (!ov) return;
+    ov.remove();
+    document.body.style.overflow = '';
+    if (!silent && history.state && history.state.asfourPreview) history.back();
+}
+
+function showPreviewOverlay(htmlContent) {
+    closePreviewOverlay(true);
+
+    const mobileFix = '<style>@media (max-width:700px){body{padding:8px!important}th,td{font-size:11px!important;padding:4px!important}.header h1{font-size:18px!important}}</style>';
+    const content = htmlContent.indexOf('</head>') !== -1
+        ? htmlContent.replace('</head>', mobileFix + '</head>')
+        : mobileFix + htmlContent;
+
+    const overlay = document.createElement('div');
+    overlay.id = 'previewOverlay';
+    overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;background:#fff;display:flex;flex-direction:column;direction:rtl;';
+
+    const bar = document.createElement('div');
+    bar.style.cssText = 'display:flex;gap:10px;align-items:center;justify-content:space-between;background:#1e2229;padding:10px;padding-top:calc(10px + env(safe-area-inset-top, 0px));border-bottom:3px solid #e67e22;';
+
+    const btnStyle = 'padding:12px 16px;font-size:16px;font-weight:bold;border:none;border-radius:8px;cursor:pointer;color:#fff;font-family:inherit;';
+
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.textContent = '↩ رجوع للموقع';
+    backBtn.style.cssText = btnStyle + 'background:#e67e22;flex:1;';
+    backBtn.onclick = function () { closePreviewOverlay(); };
+
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'flex:1;width:100%;border:0;background:#fff;';
+
+    const printBtn = document.createElement('button');
+    printBtn.type = 'button';
+    printBtn.textContent = '🖨️ طباعة';
+    printBtn.style.cssText = btnStyle + 'background:#2c3e50;';
+    printBtn.onclick = function () {
+        try { frame.contentWindow.focus(); frame.contentWindow.print(); }
+        catch (e) { window.print(); }
+    };
+
+    bar.appendChild(backBtn);
+    bar.appendChild(printBtn);
+    overlay.appendChild(bar);
+    overlay.appendChild(frame);
+    document.body.appendChild(overlay);
+    document.body.style.overflow = 'hidden';
+    frame.srcdoc = content;
+
+    // حتى يعمل زر/إيماءة الرجوع في الهاتف لإغلاق المعاينة
+    try { history.pushState({ asfourPreview: true }, ''); } catch (e) {}
+}
+
+window.addEventListener('popstate', function () {
+    if (document.getElementById('previewOverlay')) closePreviewOverlay(true);
+});
+window.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && document.getElementById('previewOverlay')) closePreviewOverlay();
+});
+
 function previewData(title, headers, data) {
     let printContent = `
         <html lang="ar" dir="rtl">
@@ -1627,9 +1689,7 @@ function previewData(title, headers, data) {
         </html>
     `;
 
-    let printWindow = window.open('', '_blank', 'width=900,height=700');
-    printWindow.document.write(printContent);
-    printWindow.document.close();
+    showPreviewOverlay(printContent);
 }
 
 function handleInventoryExport(action) {
