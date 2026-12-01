@@ -1587,6 +1587,7 @@ function printInvoice() {
 
                 .actions { text-align: center; margin: 14px 0 20px; }
                 .actions button { padding: 10px 26px; font-size: 16px; cursor: pointer; background: #e67e22; border: none; color: #fff; font-weight: bold; border-radius: 6px; font-family: inherit; }
+                .actions .back-btn { background: #7f8c8d; margin-inline-start: 8px; }
                 @media print {
                     body { background: #fff; }
                     .sheet { margin: 0; box-shadow: none; border-radius: 0; width: auto; min-height: auto; padding: 4mm 2mm 0; }
@@ -1656,6 +1657,7 @@ function printInvoice() {
 
             <div class="actions">
                 <button onclick="window.print()">🖨️ طباعة الآن</button>
+                <button class="back-btn" onclick="window.close(); setTimeout(function(){ if(!window.closed){ history.back(); } }, 200);">⬅️ رجوع</button>
             </div>
         </body>
         </html>
@@ -1741,7 +1743,7 @@ function previewData(title, headers, data) {
                 table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
                 th, td { border: 1px solid #333; padding: 8px; text-align: center; font-size: 14px;}
                 th { background-color: #f2f2f2; color: #333; }
-                @media print { button { display: none; } }
+                @media print { button, .no-print { display: none; } }
             </style>
         </head>
         <body>
@@ -1757,8 +1759,9 @@ function previewData(title, headers, data) {
                     ${data.map(row => `<tr>${row.map(cell => `<td>${cell !== undefined && cell !== null ? cell : '-'}</td>`).join('')}</tr>`).join('')}
                 </tbody>
             </table>
-            <div style="text-align: center; margin-top: 30px;">
+            <div class="no-print" style="text-align: center; margin-top: 30px;">
                 <button onclick="window.print()" style="padding: 10px 20px; font-size: 16px; cursor: pointer; background: #e67e22; border: none; color: #fff; font-weight: bold; border-radius: 5px;">🖨️ طباعة الآن</button>
+                <button onclick="window.close(); setTimeout(function(){ if(!window.closed){ history.back(); } }, 200);" style="padding: 10px 20px; font-size: 16px; cursor: pointer; background: #7f8c8d; border: none; color: #fff; font-weight: bold; border-radius: 5px; margin-inline-start: 8px;">⬅️ رجوع</button>
             </div>
         </body>
         </html>
