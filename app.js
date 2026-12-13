@@ -1031,7 +1031,8 @@ function addToInvoice(type) {
     if(!rawDate) rawDate = new Date().toISOString().split('T')[0];
     const formattedDate = rawDate.split('-').reverse().join('/');
     
-    if(!name || qty <= 0) return alert("اختر مادة وكمية صحيحة");
+    if(!name) return alert("اختر مادة صحيحة");
+    if(qty <= 0 && weight <= 0) return alert("أدخل العدد أو الوزن (يكفي واحد منهما)");
     
     tempInvoice[type].push({ name, qty, wh, weight, sender, notes, invoiceNum, date: formattedDate });
     ['NameSearch', 'Name', 'Qty', 'Weight', 'Notes'].forEach(f => document.getElementById(type+f).value = '');
@@ -1043,15 +1044,30 @@ function addToInvoice(type) {
 
 function renderInvoice(type) {
     let totalInvoiceWeight = tempInvoice[type].reduce((sum, item) => sum + item.weight, 0);
-    let tableBody = tempInvoice[type].map((item, idx) => `
-        <tr>
+    let runningOut = {};
+    let tableBody = tempInvoice[type].map((item, idx) => {
+        let willBeNegative = false;
+        let projected = 0;
+        if (type === 'out' && item.qty > 0) {
+            const dbItem = db.find(i => i.name === item.name);
+            const key = item.name + '||' + item.wh;
+            if (runningOut[key] === undefined) {
+                runningOut[key] = dbItem && dbItem.stocks && dbItem.stocks[item.wh] ? dbItem.stocks[item.wh] : 0;
+            }
+            runningOut[key] -= item.qty;
+            projected = runningOut[key];
+            willBeNegative = projected < 0;
+        }
+        return `
+        <tr${willBeNegative ? ' style="background:rgba(231,76,60,0.18);"' : ''}>
             <td>${toArabicNumbers(item.name)}</td>
-            <td>${item.qty} ح</td>
+            <td${willBeNegative ? ' style="color:#ff4d4d; font-weight:bold;"' : ''}>${item.qty > 0 ? item.qty + ' ح' : '-'}${willBeNegative ? ` <span title="سيصبح الرصيد ${projected}">⚠️ (الرصيد سيصبح ${projected})</span>` : ''}</td>
             <td>${item.wh}</td>
-            <td style="font-weight:bold; color:var(--asfour-yellow);">${item.weight.toFixed(2)} كجم</td>
+            <td style="font-weight:bold; color:var(--asfour-yellow);">${item.weight > 0 ? item.weight.toFixed(2) + ' كجم' : '-'}</td>
             <td onclick="${isViewer() ? '' : `editInvoiceItem('${type}', ${idx})`}" style="cursor:${isViewer() ? 'default' : 'pointer'}; color:${isViewer() ? 'gray' : 'var(--orange)'}; font-weight:bold;">${isViewer() ? '-' : '📝 تعديل البند'}</td>
         </tr>
-    `).join('');
+    `;
+    }).join('');
     if(tempInvoice[type].length > 0) {
         tableBody += `
             <tr style="background: var(--input-bg); font-weight: bold; color: var(--asfour-yellow);">
@@ -1105,19 +1121,8 @@ function saveFinalInvoice(type) {
         });
     }
 
-    let hasError = false;
-
-    if (type === 'out') {
-        tempInvoice[type].forEach(invItem => {
-            const item = db.find(i => i.name === invItem.name);
-            let currentStock = item && item.stocks && item.stocks[invItem.wh] ? item.stocks[invItem.wh] : 0;
-            if (currentStock < invItem.qty) {
-                alert(`🚨 خطأ في الترحيل!\n[ ${toArabicNumbers(invItem.name)} ] الرصيد الحالي بالمخزن هو (${currentStock}) فقط.`);
-                hasError = true;
-            }
-        });
-    }
-    if (hasError) return;
+    // السماح بالرصيد السالب: لا يتم المنع، فقط يتم التنبيه بعد الترحيل
+    const touchedItems = [];
 
     tempInvoice[type].forEach(invItem => {
         const item = db.find(i => i.name === invItem.name);
@@ -1134,7 +1139,22 @@ function saveFinalInvoice(type) {
             item.weights[invItem.wh] -= invItem.weight;
         }
         logs.unshift({ ...invItem, type: type === 'in' ? 'داخل' : 'خارج' });
+        touchedItems.push({ name: invItem.name, wh: invItem.wh });
     });
+
+    // تجميع المواد التي أصبح رصيدها سالباً (بدون تكرار)
+    let negativeWarnings = [];
+    if (type === 'out') {
+        const seen = new Set();
+        touchedItems.forEach(t => {
+            const key = t.name + '||' + t.wh;
+            if (seen.has(key)) return;
+            seen.add(key);
+            const it = db.find(i => i.name === t.name);
+            const bal = it && it.stocks ? it.stocks[t.wh] : 0;
+            if (bal < 0) negativeWarnings.push({ name: t.name, wh: t.wh, bal: bal });
+        });
+    }
     tempInvoice[type] = [];
     renderInvoice(type);
     save();
@@ -1149,6 +1169,11 @@ function saveFinalInvoice(type) {
     }
     
     alert("تم ترحيل الفاتورة بنجاح!");
+
+    if (negativeWarnings.length > 0) {
+        const lines = negativeWarnings.map(w => `• ${toArabicNumbers(w.name)} (${w.wh}) ← الرصيد الآن: ${w.bal} حزمة`).join('\n');
+        alert(`⚠️ تنبيه: رصيد سالب (أقل من صفر)!\nتم الإخراج بنجاح، لكن المواد التالية أصبح رصيدها بالسالب:\n\n${lines}\n\nيرجى مراجعة فواتير الإدخال أو تصحيح الرصيد.`);
+    }
 }
 
 // === إدارة الحجوزات (صلاحية محصورة بالمدير فقط) ===
@@ -1391,26 +1416,31 @@ function renderData() {
             
             let totalIn = logs.filter(l => l.name === i.name && l.type === 'داخل' && (selectedWHFilter === 'ALL' || l.wh === selectedWHFilter)).reduce((sum, curr) => sum + curr.qty, 0);
             let totalOut = logs.filter(l => l.name === i.name && l.type === 'خارج' && (selectedWHFilter === 'ALL' || l.wh === selectedWHFilter)).reduce((sum, curr) => sum + curr.qty, 0);
+            let weightIn = logs.filter(l => l.name === i.name && l.type === 'داخل' && (selectedWHFilter === 'ALL' || l.wh === selectedWHFilter)).reduce((sum, curr) => sum + (curr.weight || 0), 0);
+            let weightOut = logs.filter(l => l.name === i.name && l.type === 'خارج' && (selectedWHFilter === 'ALL' || l.wh === selectedWHFilter)).reduce((sum, curr) => sum + (curr.weight || 0), 0);
 
             if(selectedWHFilter === 'ALL') {
                 totalPieces = Object.values(i.stocks || {}).reduce((a, b) => a + b, 0);
                 itemTotalWeight = Object.values(i.weights || {}).reduce((a, b) => a + b, 0);
-                piecesDetail = Object.entries(i.stocks || {}).map(([n, v]) => v !== 0 ? `<div>📍 ${n}: <b>${v} ح</b></div>` : '').join('');
-                weightsDetail = Object.entries(i.weights || {}).map(([n, w]) => w !== 0 ? `<div style="color:var(--asfour-yellow);">⚖️ ${n}: <b>${w.toFixed(1)} كج</b></div>` : '').join('');
+                piecesDetail = Object.entries(i.stocks || {}).map(([n, v]) => v !== 0 ? `<div${v < 0 ? ' style="color:#ff4d4d; font-weight:bold;"' : ''}>📍 ${n}: <b>${v} ح</b>${v < 0 ? ' ⚠️ رصيد سالب' : ''}</div>` : '').join('');
+                weightsDetail = Object.entries(i.weights || {}).map(([n, w]) => Math.round(w * 100) / 100 !== 0 ? `<div${w < 0 ? ' style="color:#ff4d4d; font-weight:bold;"' : ' style="color:var(--asfour-yellow);"'}>⚖️ ${n}: <b>${w.toFixed(1)} كج</b>${Math.round(w * 100) / 100 < 0 ? ' ⚠️ وزن سالب' : ''}</div>` : '').join('');
             } else {
                 totalPieces = i.stocks && i.stocks[selectedWHFilter] ? i.stocks[selectedWHFilter] : 0;
                 itemTotalWeight = i.weights && i.weights[selectedWHFilter] ? i.weights[selectedWHFilter] : 0;
-                if(totalPieces !== 0) piecesDetail = `<div>📍 ${selectedWHFilter}: <b>${totalPieces} ح</b></div>`;
-                if(itemTotalWeight !== 0) weightsDetail = `<div style="color:var(--asfour-yellow);">⚖️ ${selectedWHFilter}: <b>${itemTotalWeight.toFixed(1)} كج</b></div>`;
+                if(totalPieces !== 0) piecesDetail = `<div${totalPieces < 0 ? ' style="color:#ff4d4d; font-weight:bold;"' : ''}>📍 ${selectedWHFilter}: <b>${totalPieces} ح</b>${totalPieces < 0 ? ' ⚠️ رصيد سالب' : ''}</div>`;
+                if(Math.round(itemTotalWeight * 100) / 100 !== 0) weightsDetail = `<div${itemTotalWeight < 0 ? ' style="color:#ff4d4d; font-weight:bold;"' : ' style="color:var(--asfour-yellow);"'}>⚖️ ${selectedWHFilter}: <b>${itemTotalWeight.toFixed(1)} كج</b>${Math.round(itemTotalWeight * 100) / 100 < 0 ? ' ⚠️ وزن سالب' : ''}</div>`;
             }
-            return `<tr>
-                <td style="font-weight:bold; color:#3498db;">${toArabicNumbers(i.name)}</td>
+            const hasNegStock = Object.values(i.stocks || {}).some(v => v < 0) || totalPieces < 0 || Object.values(i.weights || {}).some(v => Math.round(v * 100) / 100 < 0) || Math.round(itemTotalWeight * 100) / 100 < 0;
+            return `<tr${hasNegStock ? ' style="background:rgba(231,76,60,0.18);"' : ''}>
+                <td style="font-weight:bold; color:#3498db;">${hasNegStock ? '⚠️ ' : ''}${toArabicNumbers(i.name)}</td>
                 <td style="color:var(--asfour-accent); font-weight:bold;">📦 ${toArabicNumbers(getItemGroup(i))}</td>
                 <td style="color: lightgreen;">📥 ${totalIn} ح</td>
                 <td style="color: coral;">📤 ${totalOut} ح</td>
+                <td style="color: lightgreen;">⚖️📥 ${weightIn.toFixed(1)} كجم</td>
+                <td style="color: coral;">⚖️📤 ${weightOut.toFixed(1)} كجم</td>
                 <td>${piecesDetail || '-'}</td>
                 <td>${weightsDetail || '-'}</td>
-                <td><b>${totalPieces} ح</b><br><small style="color:var(--asfour-yellow);">${itemTotalWeight.toFixed(1)} كج</small></td>
+                <td><b>${totalPieces} ح</b><br><small style="color:${itemTotalWeight < 0 ? '#ff4d4d' : 'var(--asfour-yellow)'};">${itemTotalWeight.toFixed(1)} كج${Math.round(itemTotalWeight * 100) / 100 < 0 ? ' ⚠️' : ''}</small></td>
             </tr>`;
         }).join('');
     }
@@ -1451,9 +1481,9 @@ function renderData() {
                 <td style="font-weight:bold; color:var(--asfour-accent);">${l.invoiceNum || '-'}</td>
                 <td style="color:${l.type==='داخل'?'lightgreen':(l.type==='خارج'?'coral':'#3498db')}">${l.type}</td>
                 <td>${toArabicNumbers(l.name)}</td>
-                <td>${l.qty}</td>
+                <td>${l.qty > 0 ? l.qty : '-'}</td>
                 <td>${l.wh}</td>
-                <td>${l.weight.toFixed(1)}</td>
+                <td>${l.weight > 0 ? l.weight.toFixed(1) : '-'}</td>
                 <td style="font-weight:bold; color:var(--asfour-yellow);">${l.sender || '-'}</td>
                 <td>${isViewer() ? '-' : `<span onclick="deleteLogItem(${idx})" style="cursor:pointer; color:var(--danger); font-weight:bold;">🗑️ مسح</span>`}</td>
             </tr>
@@ -1482,18 +1512,21 @@ function renderInventory() {
             let itemRes = reservations.filter(r => r.name === i.name && (selectedWHFilter === 'ALL' || r.wh === selectedWHFilter)).reduce((sum, curr) => sum + curr.qty, 0);
             let totalInFromLogs = logs.filter(l => l.name === i.name && l.type === 'داخل' && (selectedWHFilter === 'ALL' || l.wh === selectedWHFilter)).reduce((sum, curr) => sum + curr.qty, 0);
             let totalOutFromLogs = logs.filter(l => l.name === i.name && l.type === 'خارج' && (selectedWHFilter === 'ALL' || l.wh === selectedWHFilter)).reduce((sum, curr) => sum + curr.qty, 0);
+            const weightIsNeg = Math.round(itemWeight * 100) / 100 < 0;
             currentFilteredQty += (totalQty + itemRes); 
             currentFilteredRes += itemRes; 
             currentFilteredWeight += itemWeight;
             currentFilteredNet += totalQty;
+            const hasNegInv = totalQty < 0 || Object.values(i.stocks || {}).some(v => v < 0) || weightIsNeg || Object.values(i.weights || {}).some(v => Math.round(v * 100) / 100 < 0);
             return `
-                <tr>
-                    <td style="font-weight:bold; color:#3498db;">${toArabicNumbers(i.name)}</td>
+                <tr${hasNegInv ? ' style="background:rgba(231,76,60,0.18);"' : ''}>
+                    <td style="font-weight:bold; color:#3498db;">${hasNegInv ? '⚠️ ' : ''}${toArabicNumbers(i.name)}</td>
                     <td style="color:var(--asfour-accent); font-weight:bold;">📦 ${toArabicNumbers(getItemGroup(i))}</td>
                     <td style="color: lightgreen;">📥 ${totalInFromLogs} ح</td>
                     <td style="color: coral;">📤 ${totalOutFromLogs} ح</td>
                     <td>${totalQty + itemRes} ح</td>
-                    <td style="font-weight:bold; color:lightgreen">${totalQty} ح</td>
+                    <td style="font-weight:bold; color:${totalQty < 0 ? '#ff4d4d' : 'lightgreen'}">${totalQty} ح${totalQty < 0 ? ' ⚠️ سالب' : ''}</td>
+                    <td style="font-weight:bold; color:${weightIsNeg ? '#ff4d4d' : 'var(--asfour-yellow)'}">⚖️ ${itemWeight.toFixed(1)} كجم${weightIsNeg ? ' ⚠️ سالب' : ''}</td>
                     <td>${isViewer() ? '-' : `<span onclick="quickEditItem('${i.name}')" style="cursor:pointer; color:var(--orange); font-weight:bold;">📝 تصحيح رصيد مباشر</span>`}</td>
                 </tr>`;
         }).join('');
@@ -1527,8 +1560,8 @@ function printInvoice() {
             <td class="num">${i + 1}</td>
             <td class="name">${toArabicNumbers(item.name)}</td>
             <td>${item.wh}</td>
-            <td><b>${item.qty}</b></td>
-            <td>${item.weight.toFixed(2)}</td>
+            <td><b>${item.qty > 0 ? item.qty : '-'}</b></td>
+            <td>${item.weight > 0 ? item.weight.toFixed(2) : '-'}</td>
             <td class="notes">${item.notes || '-'}</td>
         </tr>
     `).join('');
@@ -1786,7 +1819,7 @@ function handleInventoryExport(action) {
     if (filteredStockDb.length === 0) return alert("⚠️ لا توجد بيانات جرد.");
     
     const title = selectedGroupFilter === 'ALL' ? "كشف الجرد العام - عصفور ستيل" : `كشف الجرد - مجموعة (${selectedGroupFilter}) - عصفور ستيل`;
-    const headers = ["المادة", "المجموعة", "المستودع", "إجمالي الداخل (حزم)", "إجمالي الخارج (حزم)", "الرصيد المتاح (حزم)", "الوزن الحالي (كجم)"];
+    const headers = ["المادة", "المجموعة", "المستودع", "إجمالي الداخل (حزم)", "إجمالي الخارج (حزم)", "إجمالي الداخل (وزن كجم)", "إجمالي الخارج (وزن كجم)", "الرصيد المتاح (حزم)", "الوزن الحالي (كجم)"];
     let data = [];
     
     filteredStockDb.forEach(i => {
@@ -1797,9 +1830,11 @@ function handleInventoryExport(action) {
             
             let totalIn = logs.filter(l => l.name === i.name && l.type === 'داخل' && l.wh === w).reduce((sum, curr) => sum + curr.qty, 0);
             let totalOut = logs.filter(l => l.name === i.name && l.type === 'خارج' && l.wh === w).reduce((sum, curr) => sum + curr.qty, 0);
+            let weightIn = logs.filter(l => l.name === i.name && l.type === 'داخل' && l.wh === w).reduce((sum, curr) => sum + (curr.weight || 0), 0);
+            let weightOut = logs.filter(l => l.name === i.name && l.type === 'خارج' && l.wh === w).reduce((sum, curr) => sum + (curr.weight || 0), 0);
 
-            if (q !== 0 || wt !== 0 || totalIn !== 0 || totalOut !== 0) {
-                data.push([toArabicNumbers(i.name), toArabicNumbers(getItemGroup(i)), w, totalIn, totalOut, q, parseFloat(wt.toFixed(2))]);
+            if (q !== 0 || wt !== 0 || totalIn !== 0 || totalOut !== 0 || weightIn !== 0 || weightOut !== 0) {
+                data.push([toArabicNumbers(i.name), toArabicNumbers(getItemGroup(i)), w, totalIn, totalOut, parseFloat(weightIn.toFixed(2)), parseFloat(weightOut.toFixed(2)), q, parseFloat(wt.toFixed(2))]);
             }
         });
     });
