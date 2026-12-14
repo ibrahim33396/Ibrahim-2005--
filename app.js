@@ -165,9 +165,9 @@ function addNewGroup() {
     input.focus();
 }
 
-function quickAddGroup() {
+async function quickAddGroup() {
     if (!isAdmin()) return alert("🚨 عذراً، إدارة المجموعات صلاحية للمدير فقط.");
-    const rawVal = prompt("أدخل اسم المجموعة الجديدة:");
+    const rawVal = await askInput("أدخل اسم المجموعة الجديدة:");
     if (!rawVal || !rawVal.trim()) return;
 
     const val = toArabicNumbers(rawVal.trim());
@@ -187,9 +187,9 @@ function quickAddGroup() {
     }
 }
 
-function editGroupName(oldName) {
+async function editGroupName(oldName) {
     if (!isAdmin()) return alert("🚨 صلاحية محصورة بالمدير.");
-    const rawNew = prompt(`تعديل اسم المجموعة [ ${toArabicNumbers(oldName)} ] إلى:`, toArabicNumbers(oldName));
+    const rawNew = await askInput(`تعديل اسم المجموعة [ ${toArabicNumbers(oldName)} ] إلى:`, toArabicNumbers(oldName));
     if (!rawNew || !rawNew.trim()) return;
 
     const newName = toArabicNumbers(rawNew.trim());
@@ -790,12 +790,12 @@ function addNewItem() {
     itemInput.focus();
 }
 
-function editItemName(oldName) {
+async function editItemName(oldName) {
     if(!isAdmin()) return alert("🚨 عذراً، صلاحية التعديل محصورة بالمدير.");
     const item = db.find(i => i.name === oldName);
     if (!item) return;
 
-    const newNameInput = prompt(`تعديل اسم المادة الحالي [ ${toArabicNumbers(oldName)} ] إلى:`, toArabicNumbers(oldName));
+    const newNameInput = await askInput(`تعديل اسم المادة الحالي [ ${toArabicNumbers(oldName)} ] إلى:`, toArabicNumbers(oldName));
     if (!newNameInput || newNameInput.trim() === "") return;
 
     const newName = toArabicNumbers(newNameInput.trim());
@@ -804,7 +804,7 @@ function editItemName(oldName) {
     }
 
     const currentGroup = getItemGroup(item);
-    const newGroupInput = prompt(`تعديل اسم المجموعة (المجموعات المتاحة: ${getAllGroups().join('، ')}):`, toArabicNumbers(currentGroup));
+    const newGroupInput = await askInput(`تعديل اسم المجموعة (المجموعات المتاحة: ${getAllGroups().join('، ')}):`, toArabicNumbers(currentGroup));
     if (newGroupInput !== null && newGroupInput.trim() !== "") {
         const cleanGroup = toArabicNumbers(newGroupInput.trim());
         item.group = cleanGroup;
@@ -853,7 +853,7 @@ function addNewUser() {
     document.getElementById('newUserName').focus();
 }
 
-function editUserFields(oldUser) {
+async function editUserFields(oldUser) {
     if(!isAdmin()) return alert("🚨 غير مصرح لك بتعديل بيانات الحسابات.");
     if (oldUser.toLowerCase() === 'admin') {
         return alert("🚨 لا يمكن تعديل اسم حساب admin الأساسي للنظام لدواعي الأمان.");
@@ -862,13 +862,13 @@ function editUserFields(oldUser) {
     const currentAcc = users[oldUser];
     const currentPass = typeof currentAcc === 'object' ? currentAcc.pass : currentAcc;
     const currentRole = typeof currentAcc === 'object' ? (currentAcc.role || 'employee') : 'employee';
-    const newUserName = prompt(`تعديل اسم الحساب الحالي [ ${oldUser} ] إلى:`, oldUser);
+    const newUserName = await askInput(`تعديل اسم الحساب الحالي [ ${oldUser} ] إلى:`, oldUser);
     if (!newUserName || newUserName.trim() === "") return;
     if (newUserName.trim() !== oldUser && users[newUserName.trim()]) {
         return alert("🚨 خطأ: اسم المستخدم الجديد مستخدم بالفعل.");
     }
 
-    const newRoleInput = prompt(`تعديل الصلاحيات:\nاكتب (1) لجعله: مدير نظام\nاكتب (2) لجعله: موظف\nاكتب (3) لجعله: زائر (قراءة فقط)`, currentRole === 'admin' ? '1' : (currentRole === 'viewer' ? '3' : '2'));
+    const newRoleInput = await askInput(`تعديل الصلاحيات:\nاكتب (1) لجعله: مدير نظام\nاكتب (2) لجعله: موظف\nاكتب (3) لجعله: زائر (قراءة فقط)`, currentRole === 'admin' ? '1' : (currentRole === 'viewer' ? '3' : '2'));
     if (!newRoleInput) return;
 
     let targetRole = 'employee';
@@ -893,9 +893,9 @@ function removeUser(user) {
     }
 }
 
-function editWHName(oldName) {
+async function editWHName(oldName) {
     if(!isAdmin()) return alert("🚨 صلاحية محصورة بالمدير.");
-    const newName = prompt(`تعديل اسم المستودع الحالي [ ${oldName} ] إلى:`, oldName);
+    const newName = await askInput(`تعديل اسم المستودع الحالي [ ${oldName} ] إلى:`, oldName);
     if (!newName || newName.trim() === "" || newName === oldName) return;
     if (whs.includes(newName.trim())) return alert("🚨 هذا الاسم موجود بالفعل.");
     const index = whs.indexOf(oldName);
@@ -936,71 +936,141 @@ function removeWH(whName) {
     }
 }
 
-function quickEditItem(itemName) {
-    if(isViewer()) return alert("🚨 عذراً، حسابك للقراءة فقط.");
-    if(!isAdmin()) return alert("🚨 الإجراء مرفوض للموظفين.");
+// === نافذة إدخال داخل الصفحة (بديل prompt الذي لا يعمل في Electron وبعض المتصفحات المدمجة) ===
+function parseNum(v) {
+    const s = String(v === null || v === undefined ? '' : v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g, '.').trim();
+    return s === '' ? NaN : parseFloat(s);
+}
+
+function openFormModal(title, fields, onChange) {
+    return new Promise(resolve => {
+        const old = document.getElementById('asfour-modal');
+        if (old) old.remove();
+        const ov = document.createElement('div');
+        ov.id = 'asfour-modal';
+        ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99999;display:flex;align-items:center;justify-content:center;padding:12px;direction:rtl;';
+        const st = 'width:100%;padding:10px;margin-top:4px;background:var(--input-bg);color:var(--text-main);border:1px solid var(--border-color);border-radius:6px;font-size:15px;';
+        const rows = fields.map(f => {
+            const ctl = f.type === 'select'
+                ? `<select id="mf_${f.id}" style="${st}">${f.options.map(o => `<option value="${escAttr(o)}"${String(o) === String(f.value) ? ' selected' : ''}>${escHtml(o)}</option>`).join('')}</select>`
+                : `<input id="mf_${f.id}" type="text"${f.type === 'number' ? ' inputmode="decimal"' : ''} value="${escAttr(f.value === undefined || f.value === null ? '' : f.value)}" style="${st}">`;
+            return `<label style="display:block;margin-bottom:10px;font-weight:bold;font-size:13px;white-space:pre-line;">${escHtml(f.label)}${ctl}</label>`;
+        }).join('');
+        ov.innerHTML = `<div style="background:var(--asfour-dark);color:var(--text-main);border:2px solid var(--asfour-yellow);border-radius:10px;padding:18px;width:100%;max-width:420px;max-height:92vh;overflow:auto;"><h3 style="color:var(--asfour-yellow);margin-bottom:12px;">${escHtml(title)}</h3>${rows}<div style="display:flex;gap:8px;margin-top:6px;"><button id="mf_ok" style="flex:1;padding:11px;background:var(--success);color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">💾 حفظ (Enter)</button><button id="mf_cancel" style="flex:1;padding:11px;background:#7f8c8d;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">إلغاء (Esc)</button></div></div>`;
+        document.body.appendChild(ov);
+        const el = id => document.getElementById('mf_' + id);
+        const get = () => { const o = {}; fields.forEach(f => o[f.id] = el(f.id).value); return o; };
+        const set = (id, v) => { el(id).value = v; };
+        const close = val => { ov.remove(); resolve(val); };
+        ov.addEventListener('keydown', e => {
+            e.stopPropagation();
+            if (e.key === 'Escape') close(null);
+            else if (e.key === 'Enter') { e.preventDefault(); close(get()); }
+        });
+        ov.addEventListener('input', e => { if (onChange && e.target.id) onChange(e.target.id.slice(3), get, set); });
+        el('ok').onclick = () => close(get());
+        el('cancel').onclick = () => close(null);
+        const first = ov.querySelector('input,select');
+        if (first) { first.focus(); if (first.select) first.select(); }
+    });
+}
+
+async function askInput(message, def) {
+    const r = await openFormModal('✏️ تعديل', [{ id: 'v', label: message, value: def === undefined ? '' : def }]);
+    return r ? r.v : null;
+}
+
+const round3 = x => Math.round(x * 1000) / 1000;
+const todayStr = () => new Date().toISOString().split('T')[0].split('-').reverse().join('/');
+
+// === تصحيح مباشر لكل الخصائص: الداخل / الخارج / الرصيد / الوزن ===
+async function quickEditItem(itemName) {
+    if (isViewer()) return alert("🚨 عذراً، حسابك للقراءة فقط.");
+    if (!isAdmin()) return alert("🚨 الإجراء مرفوض للموظفين.");
     const item = db.find(i => i.name === itemName);
     if (!item) return;
-
-    const selectedWHFilter = document.getElementById('invWHFilter') ? document.getElementById('invWHFilter').value : 'ALL';
-    let targetWH = selectedWHFilter === 'ALL' ? (whs[0] || "المخزن الرئيسي") : selectedWHFilter;
-    
     if (!item.stocks) item.stocks = {};
     if (!item.weights) item.weights = {};
-
-    let currentQty = item.stocks[targetWH] || 0;
-    let currentWeight = item.weights[targetWH] || 0;
-    let newQtyInput = prompt(`تعديل رصيد [ ${toArabicNumbers(itemName)} ] في [ ${targetWH} ]:\nالكمية الحالية هي (${currentQty} حزمة).\nأدخل الكمية الجديدة:`, currentQty);
-    if (newQtyInput === null) return; 
-    
-    let newWeightInput = prompt(`أدخل الوزن الإجمالي الجديد بالـ (كجم):\nالوزن الحالي هو (${currentWeight} كجم):`, currentWeight);
-    if (newWeightInput === null) return; 
-
-    let newQty = parseFloat(newQtyInput);
-    let newWeight = parseFloat(newWeightInput);
-    if (isNaN(newQty) || isNaN(newWeight)) return alert("🚨 خطأ في إدخال الأرقام.");
-
-    let isDecreaseInvoice = false;
-    let diffQty = 0;
-    let diffWeight = 0;
-
-    if (newQty < currentQty) {
-        isDecreaseInvoice = true;
-        diffQty = currentQty - newQty;
-        diffWeight = currentWeight - newWeight;
-    }
-
-    item.stocks[targetWH] = newQty;
-    item.weights[targetWH] = newWeight;
-
-    const todayDate = new Date().toLocaleDateString('ar-EG').split('-').reverse().join('/');
-
-    if (isDecreaseInvoice) {
-        logs.unshift({
-            date: todayDate,
-            type: "خارج",
-            name: itemName,
-            qty: diffQty,
-            wh: targetWH,
-            weight: diffWeight,
-            sender: `تعديل رصيد تلقائي (${currentLoggedUser})`,
-            notes: `تسوية عجز (فاتورة إخراج ناتجة عن تعديل مباشر بالرصيد)`
-        });
-    } else {
-        logs.unshift({
-            date: todayDate,
-            type: "تعديل رصيد",
-            name: itemName,
-            qty: newQty,
-            wh: targetWH,
-            weight: newWeight,
-            sender: `المدير (${currentLoggedUser})`,
-            notes: `تصحيح يدوي مباشر للمتاح للبيع`
-        });
-    }
-
+    const flt = document.getElementById('invWHFilter') ? document.getElementById('invWHFilter').value : 'ALL';
+    const startWH = flt === 'ALL' ? (whs[0] || "المخزن الرئيسي") : flt;
+    const sumLog = (t, wh) => logs.filter(l => l.name === itemName && l.type === t && l.wh === wh).reduce((s, l) => s + (parseFloat(l.qty) || 0), 0);
+    const cur = wh => ({ inn: sumLog('داخل', wh), out: sumLog('خارج', wh), qty: item.stocks[wh] || 0, w: item.weights[wh] || 0 });
+    let base = cur(startWH);
+    const res = await openFormModal(`📝 تصحيح مباشر: ${toArabicNumbers(itemName)}`, [
+        { id: 'wh', label: 'المستودع', type: 'select', options: whs, value: startWH },
+        { id: 'inn', label: '📥 إجمالي الداخل (حزمة)', type: 'number', value: base.inn },
+        { id: 'out', label: '📤 إجمالي الخارج (حزمة)', type: 'number', value: base.out },
+        { id: 'qty', label: '📦 الرصيد المتاح (حزمة) — يتحدث تلقائياً عند تعديل الداخل/الخارج ويمكنك تعديله', type: 'number', value: base.qty },
+        { id: 'w', label: '⚖️ الوزن الإجمالي (كجم)', type: 'number', value: base.w }
+    ], (id, get, set) => {
+        const v = get();
+        if (id === 'wh') {
+            base = cur(v.wh);
+            set('inn', base.inn); set('out', base.out); set('qty', base.qty); set('w', base.w);
+        } else if (id === 'inn' || id === 'out') {
+            const dIn = (parseNum(v.inn) || 0) - base.inn, dOut = (parseNum(v.out) || 0) - base.out;
+            set('qty', round3(base.qty + dIn - dOut));
+        }
+    });
+    if (!res) return;
+    const wh = res.wh;
+    const nIn = parseNum(res.inn), nOut = parseNum(res.out), nQty = parseNum(res.qty), nW = parseNum(res.w);
+    if ([nIn, nOut, nQty, nW].some(isNaN)) return alert("🚨 خطأ في إدخال الأرقام.");
+    const b = cur(wh), today = todayStr(), who = `تصحيح مباشر (${currentLoggedUser})`;
+    if (nIn !== b.inn) logs.unshift({ date: today, type: 'داخل', name: itemName, qty: round3(nIn - b.inn), wh, weight: 0, sender: who, notes: `تسوية إجمالي الداخل: ${b.inn} ← ${nIn}` });
+    if (nOut !== b.out) logs.unshift({ date: today, type: 'خارج', name: itemName, qty: round3(nOut - b.out), wh, weight: 0, sender: who, notes: `تسوية إجمالي الخارج: ${b.out} ← ${nOut}` });
+    const auto = round3(b.qty + (nIn - b.inn) - (nOut - b.out));
+    if (nQty !== auto || nW !== b.w) logs.unshift({ date: today, type: 'تعديل رصيد', name: itemName, qty: nQty, wh, weight: nW, sender: who, notes: `تصحيح يدوي: الرصيد ${b.qty} ← ${nQty}، الوزن ${b.w} ← ${nW}` });
+    item.stocks[wh] = nQty;
+    item.weights[wh] = nW;
     save();
-    alert("✅ تم التعديل والتحديث السحابي فورياً!");
+    alert("✅ تم التصحيح والتحديث السحابي فورياً!");
+}
+
+// === تعديل أي حركة (داخل/خارج) في الأرشيف: التاريخ، الفاتورة، المادة، العدد، الوزن ... مع تصحيح الأرصدة تلقائياً ===
+async function editLogEntry(i) {
+    if (isViewer()) return;
+    if (!isAdmin()) return alert("🚨 هذه الصلاحية تابعة للمدير فقط.");
+    const l = logs[i];
+    if (!l) return;
+    const res = await openFormModal('📝 تعديل الحركة', [
+        { id: 'date', label: 'التاريخ (يوم/شهر/سنة)', value: l.date || '' },
+        { id: 'inv', label: 'رقم الفاتورة', value: l.invoiceNum || '' },
+        { id: 'type', label: 'النوع', type: 'select', options: ['داخل', 'خارج', 'تعديل رصيد'], value: l.type },
+        { id: 'name', label: 'المادة', type: 'select', options: Array.from(new Set([l.name, ...db.map(x => x.name)])), value: l.name },
+        { id: 'qty', label: 'العدد (حزمة)', type: 'number', value: l.qty || 0 },
+        { id: 'wh', label: 'المستودع', type: 'select', options: Array.from(new Set([l.wh, ...whs])), value: l.wh },
+        { id: 'w', label: 'الوزن (كجم)', type: 'number', value: l.weight || 0 },
+        { id: 'sender', label: 'المرسل / المستلم', value: l.sender || '' },
+        { id: 'notes', label: 'ملاحظات', value: l.notes || '' }
+    ]);
+    if (!res) return;
+    const nq = parseNum(res.qty), nw = parseNum(res.w);
+    if (isNaN(nq) || isNaN(nw)) return alert("🚨 خطأ في إدخال الأرقام.");
+    const apply = (e, sign) => {
+        if (e.type !== 'داخل' && e.type !== 'خارج') return;
+        const it = db.find(x => x.name === e.name);
+        if (!it) return;
+        if (!it.stocks) it.stocks = {};
+        if (!it.weights) it.weights = {};
+        const s = (e.type === 'داخل' ? 1 : -1) * sign;
+        it.stocks[e.wh] = round3((it.stocks[e.wh] || 0) + s * (parseFloat(e.qty) || 0));
+        it.weights[e.wh] = round3((it.weights[e.wh] || 0) + s * (parseFloat(e.weight) || 0));
+    };
+    apply(l, -1);
+    Object.assign(l, { date: res.date.trim(), invoiceNum: res.inv.trim(), type: res.type, name: res.name, qty: nq, wh: res.wh, weight: nw, sender: res.sender.trim(), notes: res.notes.trim() });
+    apply(l, 1);
+    save();
+    alert("✅ تم تعديل الحركة وتحديث الأرصدة تلقائياً.");
+}
+
+// === تعديل العدد/الوزن مباشرة داخل جدول الفاتورة قبل الترحيل ===
+function updateInvoiceField(type, idx, field, val) {
+    const it = tempInvoice[type][idx];
+    if (!it) return;
+    const n = parseNum(val);
+    it[field] = isNaN(n) ? 0 : n;
+    renderInvoice(type);
 }
 
 function addToInvoice(type) {
@@ -1061,9 +1131,9 @@ function renderInvoice(type) {
         return `
         <tr${willBeNegative ? ' style="background:rgba(231,76,60,0.18);"' : ''}>
             <td>${toArabicNumbers(item.name)}</td>
-            <td${willBeNegative ? ' style="color:#ff4d4d; font-weight:bold;"' : ''}>${item.qty > 0 ? item.qty + ' ح' : '-'}${willBeNegative ? ` <span title="سيصبح الرصيد ${projected}">⚠️ (الرصيد سيصبح ${projected})</span>` : ''}</td>
+            <td${willBeNegative ? ' style="color:#ff4d4d; font-weight:bold;"' : ''}>${isViewer() ? (item.qty > 0 ? item.qty + ' ح' : '-') : `<input type="text" inputmode="decimal" value="${item.qty}" onchange="updateInvoiceField('${type}', ${idx}, 'qty', this.value)" style="width:70px; padding:4px; text-align:center; background:var(--input-bg); color:var(--text-main); border:1px solid var(--border-color); border-radius:4px;"> ح`}${willBeNegative ? ` <span title="سيصبح الرصيد ${projected}">⚠️ (الرصيد سيصبح ${projected})</span>` : ''}</td>
             <td>${item.wh}</td>
-            <td style="font-weight:bold; color:var(--asfour-yellow);">${item.weight > 0 ? item.weight.toFixed(2) + ' كجم' : '-'}</td>
+            <td style="font-weight:bold; color:var(--asfour-yellow);">${isViewer() ? (item.weight > 0 ? item.weight.toFixed(2) + ' كجم' : '-') : `<input type="text" inputmode="decimal" value="${item.weight}" onchange="updateInvoiceField('${type}', ${idx}, 'weight', this.value)" style="width:85px; padding:4px; text-align:center; background:var(--input-bg); color:var(--text-main); border:1px solid var(--border-color); border-radius:4px;"> كجم`}</td>
             <td onclick="${isViewer() ? '' : `editInvoiceItem('${type}', ${idx})`}" style="cursor:${isViewer() ? 'default' : 'pointer'}; color:${isViewer() ? 'gray' : 'var(--orange)'}; font-weight:bold;">${isViewer() ? '-' : '📝 تعديل البند'}</td>
         </tr>
     `;
@@ -1319,7 +1389,7 @@ function renderData() {
             <tr>
                 <td style="font-weight:bold;">${toArabicNumbers(i.name)}</td>
                 <td style="color:var(--asfour-accent); font-size:12px;">📦 ${toArabicNumbers(getItemGroup(i))}</td>
-                <td><span onclick="editItemName('${i.name}')" style="cursor:pointer; color:var(--orange); font-weight:bold;">📝 تعديل</span></td>
+                <td><span onclick="editItemName(${escAttr(JSON.stringify(i.name))})" style="cursor:pointer; color:var(--orange); font-weight:bold;">📝 تعديل</span></td>
                 <td><span onclick="if(isAdmin()){ if(confirm('حذف الصنف نهائياً؟')){db.splice(${idx},1);save();} } else { alert('🚨 للمدير فقط'); }" style="cursor:pointer; color:var(--danger); font-weight:bold;">🗑️ حذف</span></td>
             </tr>
         `).join('');
@@ -1331,8 +1401,8 @@ function renderData() {
             <tr>
                 <td style="font-weight:bold; color:var(--asfour-accent);">📦 ${toArabicNumbers(g)}</td>
                 <td>
-                    <span onclick="editGroupName('${g}')" style="cursor:pointer; color:var(--orange); font-weight:bold; margin-left:15px;">📝 تعديل</span>
-                    <span onclick="removeGroup('${g}')" style="cursor:pointer; color:var(--danger); font-weight:bold;">🗑️ حذف</span>
+                    <span onclick="editGroupName(${escAttr(JSON.stringify(g))})" style="cursor:pointer; color:var(--orange); font-weight:bold; margin-left:15px;">📝 تعديل</span>
+                    <span onclick="removeGroup(${escAttr(JSON.stringify(g))})" style="cursor:pointer; color:var(--danger); font-weight:bold;">🗑️ حذف</span>
                 </td>
             </tr>
         `).join('');
@@ -1343,8 +1413,8 @@ function renderData() {
             <tr>
                 <td style="font-weight:bold; color:var(--asfour-yellow);">📍 ${w}</td>
                 <td>
-                    <span onclick="editWHName('${w}')" style="cursor:pointer; color:var(--orange); font-weight:bold; margin-left:15px;">📝 تعديل الاسم</span>
-                    <span onclick="removeWH('${w}')" style="cursor:pointer; color:var(--danger); font-weight:bold;">🗑️ حذف</span>
+                    <span onclick="editWHName(${escAttr(JSON.stringify(w))})" style="cursor:pointer; color:var(--orange); font-weight:bold; margin-left:15px;">📝 تعديل الاسم</span>
+                    <span onclick="removeWH(${escAttr(JSON.stringify(w))})" style="cursor:pointer; color:var(--danger); font-weight:bold;">🗑️ حذف</span>
                 </td>
             </tr>
         `).join('');
@@ -1362,8 +1432,8 @@ function renderData() {
             <tr>
                 <td style="font-weight:bold; color:var(--success);">${user}</td>
                 <td style="color:var(--asfour-accent); font-weight:bold;">${roleStr}</td>
-                <td><span onclick="editUserFields('${user}')" style="cursor:pointer; color:var(--orange); font-weight:bold;">📝 تعديل البيانات</span></td>
-                <td><span onclick="removeUser('${user}')" style="cursor:pointer; color:var(--danger); font-weight:bold;">🗑️ حذف الحساب</span></td>
+                <td><span onclick="editUserFields(${escAttr(JSON.stringify(user))})" style="cursor:pointer; color:var(--orange); font-weight:bold;">📝 تعديل البيانات</span></td>
+                <td><span onclick="removeUser(${escAttr(JSON.stringify(user))})" style="cursor:pointer; color:var(--danger); font-weight:bold;">🗑️ حذف الحساب</span></td>
             </tr>`;
         }).join('');
     }
@@ -1389,7 +1459,7 @@ function renderData() {
         });
 
         groupsSummaryEl.innerHTML = Object.entries(groupTotals).map(([grp, vals]) => `
-            <div class="group-card ${selectedGroupFilter === grp ? 'active-group' : ''}" onclick="selectGroupCard('${grp}')">
+            <div class="group-card ${selectedGroupFilter === grp ? 'active-group' : ''}" onclick="selectGroupCard(${escAttr(JSON.stringify(grp))})">
                 <h4>📦 ${toArabicNumbers(grp)}</h4>
                 <div class="group-weight">⚖️ ${vals.weight.toFixed(1)} كجم</div>
                 <div class="group-qty">🔢 ${vals.qty} حزمة</div>
@@ -1481,11 +1551,11 @@ function renderData() {
                 <td style="font-weight:bold; color:var(--asfour-accent);">${l.invoiceNum || '-'}</td>
                 <td style="color:${l.type==='داخل'?'lightgreen':(l.type==='خارج'?'coral':'#3498db')}">${l.type}</td>
                 <td>${toArabicNumbers(l.name)}</td>
-                <td>${l.qty > 0 ? l.qty : '-'}</td>
+                <td>${l.qty ? l.qty : '-'}</td>
                 <td>${l.wh}</td>
-                <td>${l.weight > 0 ? l.weight.toFixed(1) : '-'}</td>
+                <td>${l.weight ? Number(l.weight).toFixed(1) : '-'}</td>
                 <td style="font-weight:bold; color:var(--asfour-yellow);">${l.sender || '-'}</td>
-                <td>${isViewer() ? '-' : `<span onclick="deleteLogItem(${idx})" style="cursor:pointer; color:var(--danger); font-weight:bold;">🗑️ مسح</span>`}</td>
+                <td>${isViewer() ? '-' : `<span onclick="editLogEntry(${logs.indexOf(l)})" style="cursor:pointer; color:var(--orange); font-weight:bold; margin-left:10px;">📝 تعديل</span><span onclick="deleteLogItem(${idx})" style="cursor:pointer; color:var(--danger); font-weight:bold;">🗑️ مسح</span>`}</td>
             </tr>
         `).join('');
     }
@@ -1527,7 +1597,7 @@ function renderInventory() {
                     <td>${totalQty + itemRes} ح</td>
                     <td style="font-weight:bold; color:${totalQty < 0 ? '#ff4d4d' : 'lightgreen'}">${totalQty} ح${totalQty < 0 ? ' ⚠️ سالب' : ''}</td>
                     <td style="font-weight:bold; color:${weightIsNeg ? '#ff4d4d' : 'var(--asfour-yellow)'}">⚖️ ${itemWeight.toFixed(1)} كجم${weightIsNeg ? ' ⚠️ سالب' : ''}</td>
-                    <td>${isViewer() ? '-' : `<span onclick="quickEditItem('${i.name}')" style="cursor:pointer; color:var(--orange); font-weight:bold;">📝 تصحيح رصيد مباشر</span>`}</td>
+                    <td>${isViewer() ? '-' : `<span onclick="quickEditItem(${escAttr(JSON.stringify(i.name))})" style="cursor:pointer; color:var(--orange); font-weight:bold;">📝 تصحيح رصيد مباشر</span>`}</td>
                 </tr>`;
         }).join('');
     }
