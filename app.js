@@ -1279,7 +1279,7 @@ function addReservation() {
         }
 
         item.stocks[targetWH] -= qty;
-        reservations[editIndex] = { name, qty, customer, notes, wh: targetWH, date: oldRes.date };
+        reservations[editIndex] = { name, qty, customer, notes, wh: targetWH, date: oldRes.date, by: oldRes.by || currentLoggedUser, editedBy: (oldRes.by && oldRes.by !== currentLoggedUser) ? currentLoggedUser : (oldRes.editedBy || '') };
         document.getElementById('editResIndex').value = "-1";
         document.getElementById('btn_SUBMIT_RES').innerText = "🔒 تثبيت الحجز (Enter)";
     } else {
@@ -1288,7 +1288,7 @@ function addReservation() {
         
         item.stocks[targetWH] -= qty;
         const todayDate = new Date().toLocaleDateString('ar-EG');
-        reservations.push({ name, qty, customer, notes, wh: targetWH, date: todayDate });
+        reservations.push({ name, qty, customer, notes, wh: targetWH, date: todayDate, by: currentLoggedUser });
     }
 
     ['resNameSearch', 'resName', 'resQty', 'resCustomer', 'resNotes'].forEach(id => document.getElementById(id).value = '');
@@ -1304,7 +1304,8 @@ function editReservation(idx) {
     if(resQuery) {
         filteredRes = reservations.filter(r => 
             (r.customer && normalizeForSearch(r.customer).includes(resQuery)) || 
-            (r.name && normalizeForSearch(r.name).includes(resQuery))
+            (r.name && normalizeForSearch(r.name).includes(resQuery)) ||
+            (r.by && normalizeForSearch(r.by).includes(resQuery))
         );
     }
     const targetRes = filteredRes[idx];
@@ -1330,7 +1331,8 @@ function removeReservation(idx) {
         if(resQuery) {
             filteredRes = reservations.filter(r => 
                 (r.customer && normalizeForSearch(r.customer).includes(resQuery)) || 
-                (r.name && normalizeForSearch(r.name).includes(resQuery))
+                (r.name && normalizeForSearch(r.name).includes(resQuery)) ||
+                (r.by && normalizeForSearch(r.by).includes(resQuery))
             );
         }
         const actualResItem = filteredRes[idx];
@@ -1516,11 +1518,11 @@ function renderData() {
     }
 
     const resQuery = document.getElementById('resSearchQuery') ? normalizeForSearch(document.getElementById('resSearchQuery').value) : '';
-    let filteredRes = reservations.filter(r => !resQuery || (r.customer && normalizeForSearch(r.customer).includes(resQuery)) || (r.name && normalizeForSearch(r.name).includes(resQuery)));
+    let filteredRes = reservations.filter(r => !resQuery || (r.customer && normalizeForSearch(r.customer).includes(resQuery)) || (r.name && normalizeForSearch(r.name).includes(resQuery)) || (r.by && normalizeForSearch(r.by).includes(resQuery)));
     if(document.getElementById('resBody')) {
         document.getElementById('resBody').innerHTML = filteredRes.map((r, idx) => `
             <tr>
-                <td><span style="font-weight:bold; color:var(--asfour-yellow);">${r.customer || 'بدون اسم'}</span><br><small style="color:var(--text-muted); font-size:10px;">📅 ${r.date || ''}</small></td>
+                <td><span style="font-weight:bold; color:var(--asfour-yellow);">${r.customer || 'بدون اسم'}</span><br><small style="color:var(--text-muted); font-size:10px;">📅 ${r.date || ''}</small><br><small style="color:#3498db; font-size:11px; font-weight:bold;">👤 حجزه: ${r.by || 'غير مسجّل'}</small>${r.editedBy ? `<br><small style="color:var(--text-muted); font-size:10px;">✏️ عدّله: ${r.editedBy}</small>` : ''}</td>
                 <td><span style="font-weight:600;">${toArabicNumbers(r.name)}</span><br><small style="color:var(--text-muted); font-size:11px;">📍 ${r.wh || 'المخزن الرئيسي'}</small>${r.notes ? `<br><small style="color:var(--orange); font-size:11px;">📝 ${r.notes}</small>` : ''}</td>
                 <td style="font-weight:bold; text-align:center; color:lightgreen;">${r.qty} ح</td>
                 <td>
